@@ -222,3 +222,7 @@ __marimo__/
 node_modules/
 data/raw/
 *.zip
+
+# RAG derived files (rebuildable)
+data/rag/processed/
+data/rag/index/
