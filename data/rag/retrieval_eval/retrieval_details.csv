@@ -1,0 +1,151 @@
+﻿retriever,question,first_correct_rank,top1_chunk,top1_add_on
+TF-IDF,What does the Paint Protection Film add-on cover?,1.0,bajaj_package_addons-0400,Paint Protection Film
+TF-IDF,Which documents are needed to claim for loss of documents?,1.0,bajaj_package_addons-0369,Loss Of Documents
+TF-IDF,How many times can the Missed Flight cover be used in a policy year?,1.0,bajaj_package_addons-0379,Missed Flight
+TF-IDF,Vehicle relocation cover: how often can the benefit be used?,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+TF-IDF,What is Depreciation Shield in the Bajaj add-ons?,1.0,bajaj_package_addons-0003,Depreciation Shield
+TF-IDF,What does Rodent Damage Cover exclude?,1.0,bajaj_package_addons-0197,Rodent Damage Cover
+TF-IDF,Is towing covered by a Bajaj add-on?,1.0,bajaj_package_addons-0257,Towing Cover
+TF-IDF,What is covered under Tyre Safeguard?,1.0,bajaj_package_addons-0142,Tyre Safeguard
+TF-IDF,Bajaj Engine Protector exclusions,1.0,bajaj_package_addons-0047,Engine Protector
+TF-IDF,What does ICICI Battery Protect Cover pay for?,1.0,icici_package_wording-0218,Battery Protect Cover
+TF-IDF,Does ICICI cover cyber extortion or theft of funds?,1.0,icici_package_wording-0280,Cyber Risk Cover
+TF-IDF,What is IDV Booster?,1.0,icici_package_wording-0286,IDV Booster
+TF-IDF,What does ICICI Smart Saver Plus include?,1.0,icici_package_wording-0223,Smart Saver Plus
+TF-IDF,Motor Sahayak cover under ICICI,1.0,icici_package_wording-0291,Motor Sahayak
+TF-IDF,What is the EMI Protect add-on in the ICICI policy?,,bajaj_package_addons-0170,EMI Protect – Add On Cover Under Private Car Policy
+TF-IDF,Emergency medical expenses add-on in ICICI,1.0,icici_package_wording-0197,Emergency Medical Expenses
+TF-IDF,Does ICICI cover war risk?,1.0,icici_package_wording-0275,War Risk cover
+TF-IDF,Which IMT deals with a hire purchase agreement under SBI?,1.0,sbi_package_wording-0045,
+TF-IDF,Which cities are listed in SBI Annexure III?,1.0,sbi_package_wording-0094,
+TF-IDF,What are the IMT endorsements in the ICICI policy about vehicles laid up?,1.0,icici_package_wording-0043,
+TF-IDF,"I lost my registration certificate and driving licence, will the insurer help me get duplicates?",1.0,bajaj_package_addons-0372,Loss Of Documents
+TF-IDF,What if I miss my flight because my car had an accident on the way to the airport?,1.0,bajaj_package_addons-0380,Missed Flight
+TF-IDF,"Rats chewed through the wiring in my car, is that covered?",1.0,bajaj_package_addons-0196,Rodent Damage Cover
+TF-IDF,My car is being shipped to another city and gets damaged in transit,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+TF-IDF,Will I get reimbursed for re-applying the protective film on my damaged car panels?,1.0,bajaj_package_addons-0396,Paint Protection Film
+TF-IDF,"My car broke down on the highway, can I get it towed?",5.0,icici_package_wording-0115,
+TF-IDF,If my car is stolen or a total loss can I get a replacement vehicle?,5.0,icici_package_wording-0185,Tyre Protect
+TF-IDF,Does the policy pay for the EMI of my car loan if my car is under repair?,1.0,bajaj_package_addons-0168,EMI Protect – Add On Cover Under Private Car Policy
+TF-IDF,Hackers locked my connected car's systems and demanded money,1.0,icici_package_wording-0281,Cyber Risk Cover
+TF-IDF,Will my insurer pay for hospital cash if I am hospitalised after an accident?,,icici_package_prospectus-0009,
+BM25,What does the Paint Protection Film add-on cover?,1.0,bajaj_package_addons-0400,Paint Protection Film
+BM25,Which documents are needed to claim for loss of documents?,4.0,icici_package_wording-0323,
+BM25,How many times can the Missed Flight cover be used in a policy year?,1.0,bajaj_package_addons-0379,Missed Flight
+BM25,Vehicle relocation cover: how often can the benefit be used?,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+BM25,What is Depreciation Shield in the Bajaj add-ons?,1.0,bajaj_package_addons-0003,Depreciation Shield
+BM25,What does Rodent Damage Cover exclude?,1.0,bajaj_package_addons-0197,Rodent Damage Cover
+BM25,Is towing covered by a Bajaj add-on?,2.0,sbi_package_wording-0096,
+BM25,What is covered under Tyre Safeguard?,1.0,bajaj_package_addons-0142,Tyre Safeguard
+BM25,Bajaj Engine Protector exclusions,1.0,bajaj_package_addons-0041,Engine Protector
+BM25,What does ICICI Battery Protect Cover pay for?,3.0,icici_package_prospectus-0019,
+BM25,Does ICICI cover cyber extortion or theft of funds?,3.0,bajaj_package_addons-0224,Cyber Risk Cover
+BM25,What is IDV Booster?,1.0,icici_package_wording-0286,IDV Booster
+BM25,What does ICICI Smart Saver Plus include?,1.0,icici_package_wording-0223,Smart Saver Plus
+BM25,Motor Sahayak cover under ICICI,1.0,icici_package_wording-0287,Motor Sahayak
+BM25,What is the EMI Protect add-on in the ICICI policy?,3.0,icici_package_prospectus-0017,
+BM25,Emergency medical expenses add-on in ICICI,2.0,icici_package_prospectus-0018,
+BM25,Does ICICI cover war risk?,1.0,icici_package_wording-0275,War Risk cover
+BM25,Which IMT deals with a hire purchase agreement under SBI?,1.0,sbi_package_wording-0045,
+BM25,Which cities are listed in SBI Annexure III?,1.0,sbi_package_wording-0094,
+BM25,What are the IMT endorsements in the ICICI policy about vehicles laid up?,1.0,icici_package_wording-0043,
+BM25,"I lost my registration certificate and driving licence, will the insurer help me get duplicates?",1.0,bajaj_package_addons-0364,Loss Of Documents
+BM25,What if I miss my flight because my car had an accident on the way to the airport?,1.0,bajaj_package_addons-0380,Missed Flight
+BM25,"Rats chewed through the wiring in my car, is that covered?",1.0,bajaj_package_addons-0196,Rodent Damage Cover
+BM25,My car is being shipped to another city and gets damaged in transit,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+BM25,Will I get reimbursed for re-applying the protective film on my damaged car panels?,1.0,bajaj_package_addons-0396,Paint Protection Film
+BM25,"My car broke down on the highway, can I get it towed?",5.0,icici_package_wording-0115,
+BM25,If my car is stolen or a total loss can I get a replacement vehicle?,,sbi_package_wording-0121,
+BM25,Does the policy pay for the EMI of my car loan if my car is under repair?,1.0,bajaj_package_addons-0166,EMI Protect – Add On Cover Under Private Car Policy
+BM25,Hackers locked my connected car's systems and demanded money,1.0,icici_package_wording-0285,Cyber Risk Cover
+BM25,Will my insurer pay for hospital cash if I am hospitalised after an accident?,1.0,icici_package_wording-0195,Emergency Medical Expenses
+BM25 + metadata,What does the Paint Protection Film add-on cover?,1.0,bajaj_package_addons-0400,Paint Protection Film
+BM25 + metadata,Which documents are needed to claim for loss of documents?,1.0,bajaj_package_addons-0365,Loss Of Documents
+BM25 + metadata,How many times can the Missed Flight cover be used in a policy year?,1.0,bajaj_package_addons-0379,Missed Flight
+BM25 + metadata,Vehicle relocation cover: how often can the benefit be used?,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+BM25 + metadata,What is Depreciation Shield in the Bajaj add-ons?,1.0,bajaj_package_addons-0003,Depreciation Shield
+BM25 + metadata,What does Rodent Damage Cover exclude?,1.0,bajaj_package_addons-0197,Rodent Damage Cover
+BM25 + metadata,Is towing covered by a Bajaj add-on?,1.0,bajaj_package_addons-0258,Towing Cover
+BM25 + metadata,What is covered under Tyre Safeguard?,1.0,bajaj_package_addons-0142,Tyre Safeguard
+BM25 + metadata,Bajaj Engine Protector exclusions,1.0,bajaj_package_addons-0041,Engine Protector
+BM25 + metadata,What does ICICI Battery Protect Cover pay for?,1.0,icici_package_wording-0215,Battery Protect Cover
+BM25 + metadata,Does ICICI cover cyber extortion or theft of funds?,1.0,icici_package_wording-0280,Cyber Risk Cover
+BM25 + metadata,What is IDV Booster?,1.0,icici_package_wording-0286,IDV Booster
+BM25 + metadata,What does ICICI Smart Saver Plus include?,1.0,icici_package_wording-0223,Smart Saver Plus
+BM25 + metadata,Motor Sahayak cover under ICICI,1.0,icici_package_wording-0287,Motor Sahayak
+BM25 + metadata,What is the EMI Protect add-on in the ICICI policy?,1.0,icici_package_wording-0189,EMI Protect
+BM25 + metadata,Emergency medical expenses add-on in ICICI,1.0,icici_package_wording-0192,Emergency Medical Expenses
+BM25 + metadata,Does ICICI cover war risk?,1.0,icici_package_wording-0275,War Risk cover
+BM25 + metadata,Which IMT deals with a hire purchase agreement under SBI?,1.0,sbi_package_wording-0045,
+BM25 + metadata,Which cities are listed in SBI Annexure III?,1.0,sbi_package_wording-0094,
+BM25 + metadata,What are the IMT endorsements in the ICICI policy about vehicles laid up?,1.0,icici_package_wording-0043,
+BM25 + metadata,"I lost my registration certificate and driving licence, will the insurer help me get duplicates?",1.0,bajaj_package_addons-0364,Loss Of Documents
+BM25 + metadata,What if I miss my flight because my car had an accident on the way to the airport?,1.0,bajaj_package_addons-0380,Missed Flight
+BM25 + metadata,"Rats chewed through the wiring in my car, is that covered?",1.0,bajaj_package_addons-0196,Rodent Damage Cover
+BM25 + metadata,My car is being shipped to another city and gets damaged in transit,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+BM25 + metadata,Will I get reimbursed for re-applying the protective film on my damaged car panels?,1.0,bajaj_package_addons-0396,Paint Protection Film
+BM25 + metadata,"My car broke down on the highway, can I get it towed?",5.0,icici_package_wording-0115,
+BM25 + metadata,If my car is stolen or a total loss can I get a replacement vehicle?,,sbi_package_wording-0121,
+BM25 + metadata,Does the policy pay for the EMI of my car loan if my car is under repair?,1.0,bajaj_package_addons-0166,EMI Protect – Add On Cover Under Private Car Policy
+BM25 + metadata,Hackers locked my connected car's systems and demanded money,1.0,icici_package_wording-0285,Cyber Risk Cover
+BM25 + metadata,Will my insurer pay for hospital cash if I am hospitalised after an accident?,1.0,icici_package_wording-0195,Emergency Medical Expenses
+LSA,What does the Paint Protection Film add-on cover?,1.0,bajaj_package_addons-0400,Paint Protection Film
+LSA,Which documents are needed to claim for loss of documents?,1.0,bajaj_package_addons-0369,Loss Of Documents
+LSA,How many times can the Missed Flight cover be used in a policy year?,1.0,bajaj_package_addons-0379,Missed Flight
+LSA,Vehicle relocation cover: how often can the benefit be used?,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+LSA,What is Depreciation Shield in the Bajaj add-ons?,1.0,bajaj_package_addons-0003,Depreciation Shield
+LSA,What does Rodent Damage Cover exclude?,1.0,bajaj_package_addons-0196,Rodent Damage Cover
+LSA,Is towing covered by a Bajaj add-on?,1.0,bajaj_package_addons-0257,Towing Cover
+LSA,What is covered under Tyre Safeguard?,1.0,bajaj_package_addons-0142,Tyre Safeguard
+LSA,Bajaj Engine Protector exclusions,1.0,bajaj_package_addons-0042,Engine Protector
+LSA,What does ICICI Battery Protect Cover pay for?,2.0,icici_package_prospectus-0019,
+LSA,Does ICICI cover cyber extortion or theft of funds?,1.0,icici_package_wording-0280,Cyber Risk Cover
+LSA,What is IDV Booster?,1.0,icici_package_wording-0286,IDV Booster
+LSA,What does ICICI Smart Saver Plus include?,1.0,icici_package_wording-0223,Smart Saver Plus
+LSA,Motor Sahayak cover under ICICI,1.0,icici_package_wording-0291,Motor Sahayak
+LSA,What is the EMI Protect add-on in the ICICI policy?,,bajaj_package_addons-0169,EMI Protect – Add On Cover Under Private Car Policy
+LSA,Emergency medical expenses add-on in ICICI,1.0,icici_package_wording-0192,Emergency Medical Expenses
+LSA,Does ICICI cover war risk?,1.0,icici_package_wording-0275,War Risk cover
+LSA,Which IMT deals with a hire purchase agreement under SBI?,1.0,sbi_package_wording-0045,
+LSA,Which cities are listed in SBI Annexure III?,1.0,sbi_package_wording-0094,
+LSA,What are the IMT endorsements in the ICICI policy about vehicles laid up?,1.0,icici_package_wording-0043,
+LSA,"I lost my registration certificate and driving licence, will the insurer help me get duplicates?",1.0,bajaj_package_addons-0365,Loss Of Documents
+LSA,What if I miss my flight because my car had an accident on the way to the airport?,1.0,bajaj_package_addons-0380,Missed Flight
+LSA,"Rats chewed through the wiring in my car, is that covered?",2.0,bajaj_package_addons-0362,Accident Prime (Private Car)
+LSA,My car is being shipped to another city and gets damaged in transit,3.0,icici_bundled_prospectus-0002,
+LSA,Will I get reimbursed for re-applying the protective film on my damaged car panels?,1.0,bajaj_package_addons-0396,Paint Protection Film
+LSA,"My car broke down on the highway, can I get it towed?",,sbi_package_wording-0105,
+LSA,If my car is stolen or a total loss can I get a replacement vehicle?,1.0,bajaj_package_addons-0051,Vehicle Replacement Advantage
+LSA,Does the policy pay for the EMI of my car loan if my car is under repair?,1.0,bajaj_package_addons-0169,EMI Protect – Add On Cover Under Private Car Policy
+LSA,Hackers locked my connected car's systems and demanded money,1.0,icici_package_wording-0281,Cyber Risk Cover
+LSA,Will my insurer pay for hospital cash if I am hospitalised after an accident?,3.0,icici_package_prospectus-0009,
+Hybrid: BM25+metadata + LSA,What does the Paint Protection Film add-on cover?,1.0,bajaj_package_addons-0400,Paint Protection Film
+Hybrid: BM25+metadata + LSA,Which documents are needed to claim for loss of documents?,1.0,bajaj_package_addons-0372,Loss Of Documents
+Hybrid: BM25+metadata + LSA,How many times can the Missed Flight cover be used in a policy year?,1.0,bajaj_package_addons-0379,Missed Flight
+Hybrid: BM25+metadata + LSA,Vehicle relocation cover: how often can the benefit be used?,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+Hybrid: BM25+metadata + LSA,What is Depreciation Shield in the Bajaj add-ons?,1.0,bajaj_package_addons-0003,Depreciation Shield
+Hybrid: BM25+metadata + LSA,What does Rodent Damage Cover exclude?,1.0,bajaj_package_addons-0196,Rodent Damage Cover
+Hybrid: BM25+metadata + LSA,Is towing covered by a Bajaj add-on?,1.0,bajaj_package_addons-0258,Towing Cover
+Hybrid: BM25+metadata + LSA,What is covered under Tyre Safeguard?,1.0,bajaj_package_addons-0142,Tyre Safeguard
+Hybrid: BM25+metadata + LSA,Bajaj Engine Protector exclusions,1.0,bajaj_package_addons-0041,Engine Protector
+Hybrid: BM25+metadata + LSA,What does ICICI Battery Protect Cover pay for?,1.0,icici_package_wording-0215,Battery Protect Cover
+Hybrid: BM25+metadata + LSA,Does ICICI cover cyber extortion or theft of funds?,1.0,icici_package_wording-0280,Cyber Risk Cover
+Hybrid: BM25+metadata + LSA,What is IDV Booster?,1.0,icici_package_wording-0286,IDV Booster
+Hybrid: BM25+metadata + LSA,What does ICICI Smart Saver Plus include?,1.0,icici_package_wording-0223,Smart Saver Plus
+Hybrid: BM25+metadata + LSA,Motor Sahayak cover under ICICI,1.0,icici_package_wording-0291,Motor Sahayak
+Hybrid: BM25+metadata + LSA,What is the EMI Protect add-on in the ICICI policy?,4.0,bajaj_package_addons-0169,EMI Protect – Add On Cover Under Private Car Policy
+Hybrid: BM25+metadata + LSA,Emergency medical expenses add-on in ICICI,1.0,icici_package_wording-0192,Emergency Medical Expenses
+Hybrid: BM25+metadata + LSA,Does ICICI cover war risk?,1.0,icici_package_wording-0275,War Risk cover
+Hybrid: BM25+metadata + LSA,Which IMT deals with a hire purchase agreement under SBI?,1.0,sbi_package_wording-0045,
+Hybrid: BM25+metadata + LSA,Which cities are listed in SBI Annexure III?,1.0,sbi_package_wording-0094,
+Hybrid: BM25+metadata + LSA,What are the IMT endorsements in the ICICI policy about vehicles laid up?,1.0,icici_package_wording-0043,
+Hybrid: BM25+metadata + LSA,"I lost my registration certificate and driving licence, will the insurer help me get duplicates?",1.0,bajaj_package_addons-0364,Loss Of Documents
+Hybrid: BM25+metadata + LSA,What if I miss my flight because my car had an accident on the way to the airport?,1.0,bajaj_package_addons-0380,Missed Flight
+Hybrid: BM25+metadata + LSA,"Rats chewed through the wiring in my car, is that covered?",1.0,bajaj_package_addons-0196,Rodent Damage Cover
+Hybrid: BM25+metadata + LSA,My car is being shipped to another city and gets damaged in transit,1.0,bajaj_package_addons-0388,Vehicle Relocation Cover
+Hybrid: BM25+metadata + LSA,Will I get reimbursed for re-applying the protective film on my damaged car panels?,1.0,bajaj_package_addons-0396,Paint Protection Film
+Hybrid: BM25+metadata + LSA,"My car broke down on the highway, can I get it towed?",5.0,sbi_package_wording-0105,
+Hybrid: BM25+metadata + LSA,If my car is stolen or a total loss can I get a replacement vehicle?,4.0,icici_package_wording-0185,Tyre Protect
+Hybrid: BM25+metadata + LSA,Does the policy pay for the EMI of my car loan if my car is under repair?,1.0,bajaj_package_addons-0168,EMI Protect – Add On Cover Under Private Car Policy
+Hybrid: BM25+metadata + LSA,Hackers locked my connected car's systems and demanded money,1.0,icici_package_wording-0281,Cyber Risk Cover
+Hybrid: BM25+metadata + LSA,Will my insurer pay for hospital cash if I am hospitalised after an accident?,1.0,icici_package_wording-0195,Emergency Medical Expenses

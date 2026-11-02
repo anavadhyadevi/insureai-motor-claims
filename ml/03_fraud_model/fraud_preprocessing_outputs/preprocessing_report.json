@@ -1,0 +1,37 @@
+{
+  "input_file": "C:\\Users\\Sravan\\OneDrive\\Desktop\\sreya\\MDS\\trimester5\\project\\insureai-motor-claims\\data\\fraud\\raw\\fraud_oracle.csv",
+  "input_shape": [
+    15420,
+    33
+  ],
+  "output_shape": [
+    15420,
+    31
+  ],
+  "target_column": "FraudFound_P",
+  "dropped_columns": [
+    "PolicyNumber",
+    "PolicyType"
+  ],
+  "duplicate_rows_before": 0,
+  "duplicate_rows_after": 0,
+  "cleaning_log": [
+    {
+      "column": "Age",
+      "action": "Replaced zero with missing",
+      "rows_affected": 320
+    },
+    {
+      "column": "DayOfWeekClaimed",
+      "action": "Replaced '0' placeholder with missing",
+      "rows_affected": 1
+    },
+    {
+      "column": "MonthClaimed",
+      "action": "Replaced '0' placeholder with missing",
+      "rows_affected": 1
+    }
+  ],
+  "missing_cells_after": 322,
+  "note": "No encoding, scaling, train/test split, resampling, or model training was performed."
+}

@@ -1,0 +1,8 @@
+{
+  "dense_available": false,
+  "embed_model": null,
+  "best_retriever": "BM25 + metadata",
+  "n_chunks": 1009,
+  "n_questions": 30,
+  "top_k": 5
+}
