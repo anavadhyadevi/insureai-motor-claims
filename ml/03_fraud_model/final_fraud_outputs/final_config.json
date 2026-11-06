@@ -1,18 +1,13 @@
 {
   "final_ensemble": [
-    "LGBM_31",
-    "LGBM_15",
-    "LGBM_63",
-    "HGB",
-    "ExtraTrees",
-    "CatBoost_d6",
-    "CatBoost_d4"
+    "LightGBM",
+    "CatBoost",
+    "HistGBM"
   ],
   "review_rate": 0.3,
   "threshold": 0.7,
-  "cv_ap": 0.27862458583877997,
-  "cv_auc": 0.8572194252723696,
-  "seed": 42,
-  "n_repeats": 5,
-  "n_folds": 3
+  "best_f1_threshold": 0.8365758754863813,
+  "cv_ap": 0.2578738052982614,
+  "cv_auc": 0.8531921329301239,
+  "seed": 42
 }
