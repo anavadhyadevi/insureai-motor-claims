@@ -1,109 +1,170 @@
+"""fraud_scoring.py - shared feature engineering, model definitions and scorer for the InsureAI fraud model.
+
+Used by notebook 09 for training and evaluation, and meant to be imported later when the model is
+integrated: load a saved scorer with load_scorer(path) and call scorer.score(claims_dataframe).
 """
-fraud_scoring.py — Shared scoring module for InsureAI fraud detection.
-
-Used by:
-  - 09_final_fraud_classification.ipynb  (export production scorer)
-  - 10_fraud_test_demo.ipynb             (load scorer & run inference)
-
-Provides:
-  - FraudScorer: wraps the fitted ensemble, computes rank-average scores,
-    maps to percentiles, and flags claims above a review threshold.
-  - save_scorer / load_scorer: joblib persistence helpers.
-  - to_percentile: convert a raw score array to percentile ranks.
-  - design: colour / label constants for consistent plotting.
-"""
-
 import numpy as np
+import pandas as pd
 import joblib
-from scipy.stats import rankdata
+from lightgbm import LGBMClassifier
 
+TARGET = "FraudFound_P"
+ALWAYS_DROP = ["PolicyNumber", "PolicyType", TARGET]
 
-# ── Design constants (shared across notebooks) ──────────────────────────
-design = {
-    "colors": {
-        "high":   "#E53935",
-        "medium": "#FF9800",
-        "low":    "#4CAF50",
-        "primary": "#1976D2",
-        "accent":  "#7B1FA2",
-    },
-    "risk_labels": {
-        "high":   "HIGH — Investigate",
-        "medium": "MEDIUM — Request Documents",
-        "low":    "LOW — Auto-Process",
-    },
-    "thresholds": {
-        "high":   0.90,
-        "medium": 0.70,
-    },
+ORDERED = {
+    "Days_Policy_Accident": ["none", "1 to 7", "8 to 15", "15 to 30", "more than 30"],
+    "Days_Policy_Claim": ["none", "8 to 15", "15 to 30", "more than 30"],
+    "PastNumberOfClaims": ["none", "1", "2 to 4", "more than 4"],
+    "AgeOfVehicle": ["new", "2 years", "3 years", "4 years", "5 years", "6 years", "7 years", "more than 7"],
+    "AgeOfPolicyHolder": ["16 to 17", "18 to 20", "21 to 25", "26 to 30", "31 to 35", "36 to 40", "41 to 50",
+                          "51 to 65", "over 65"],
+    "NumberOfSuppliments": ["none", "1 to 2", "3 to 5", "more than 5"],
+    "AddressChange_Claim": ["no change", "under 6 months", "1 year", "2 to 3 years", "4 to 8 years"],
+    "NumberOfCars": ["1 vehicle", "2 vehicles", "3 to 4", "5 to 8", "more than 8"],
+    "VehiclePrice": ["less than 20000", "20000 to 29000", "30000 to 39000", "40000 to 59000", "60000 to 69000",
+                     "more than 69000"],
 }
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+NOMINAL = ["Make", "AccidentArea", "Sex", "MaritalStatus", "Fault", "VehicleCategory", "PoliceReportFiled",
+           "WitnessPresent", "AgentType", "BasePolicy", "Year"]
+NUMERIC = ["WeekOfMonth", "WeekOfMonthClaimed", "Age", "Deductible", "DriverRating"]
 
 
-def to_percentile(scores: np.ndarray) -> np.ndarray:
-    """Convert raw scores to percentile ranks in [0, 1]."""
-    return rankdata(scores) / len(scores)
+def clean(df, drop_rep=True):
+    """Raw claims -> cleaned frame."""
+    drop = list(ALWAYS_DROP) + (["RepNumber"] if drop_rep else [])
+    X = df.drop(columns=[c for c in drop if c in df.columns]).copy().reset_index(drop=True)
+    for c in ("DayOfWeekClaimed", "MonthClaimed"):
+        X[c] = X[c].astype(object).where(X[c].astype(str).str.strip().ne("0"), np.nan)
+    X["Year"] = X["Year"].astype(str)
+    for c in NUMERIC + (["RepNumber"] if "RepNumber" in X.columns else []):
+        X[c] = pd.to_numeric(X[c], errors="coerce")
+    return X
 
 
-def _rank_average(probas: dict) -> np.ndarray:
-    """Rank-average fusion of per-model probability arrays."""
-    arrays = list(probas.values())
-    n = len(arrays[0])
-    return np.mean([rankdata(a) / n for a in arrays], axis=0)
+def tree_features(X, make_freq_map=None):
+    """Ordinal codes + extensive engineered features for tree-based models."""
+    T = X.copy()
+    for c, order in ORDERED.items():
+        codes = pd.Categorical(T[c], categories=order).codes.astype(float)
+        codes[codes < 0] = np.nan
+        T[c] = codes
+    for c, names in (("Month", MONTHS), ("MonthClaimed", MONTHS),
+                     ("DayOfWeek", DAYS), ("DayOfWeekClaimed", DAYS)):
+        T[c] = T[c].map({n: i for i, n in enumerate(names)}).astype(float)
+
+    # Temporal features
+    T["claim_delay_months"] = (T["MonthClaimed"] - T["Month"]) % 12
+    T["claim_delay_weeks"]  = T["claim_delay_months"] * 4.345 + (T["WeekOfMonthClaimed"] - T["WeekOfMonth"])
+    T["same_weekday"]       = (T["DayOfWeek"] == T["DayOfWeekClaimed"]).astype(float)
+    T["claim_same_month"]   = (T["claim_delay_months"] == 0).astype(float)
+    T["quick_claim"]        = (T["claim_delay_weeks"].fillna(99) <= 1).astype(float)
+    T["late_claim"]         = (T["claim_delay_months"].fillna(0) >= 6).astype(float)
+    T["acc_weekend"]        = T["DayOfWeek"].fillna(-1).isin([5, 6]).astype(float)
+    T["claim_weekday"]      = (~T["DayOfWeekClaimed"].fillna(-1).isin([5, 6])).astype(float)
+    T["weekend_acc_wkday_claim"] = (T["acc_weekend"] * T["claim_weekday"]).astype(float)
+
+    # Age & driver features
+    T["age_zero"]      = (T["Age"] == 0).astype(float)
+    T["young_driver"]  = (T["Age"] < 25).astype(float)
+    T["senior_driver"] = (T["Age"] > 55).astype(float)
+    T["age_bucket"]    = pd.cut(T["Age"], bins=[0, 20, 30, 40, 55, 100], labels=False)
+
+    # Interaction features
+    T["fault_policy"]   = T["Fault"].astype(str) + "|" + T["BasePolicy"].astype(str)
+    T["fault_veh_base"] = T["Fault"].astype(str) + "|" + T["VehicleCategory"].astype(str) + "|" + T["BasePolicy"].astype(str)
+    T["fault_veh_cat"]  = T["Fault"].astype(str) + "|" + T["VehicleCategory"].astype(str)
+    T["area_veh_cat"]   = T["AccidentArea"].astype(str) + "|" + T["VehicleCategory"].astype(str)
+    T["fault_area"]     = T["Fault"].astype(str) + "|" + T["AccidentArea"].astype(str)
+    T["make_policy"]    = T["Make"].astype(str) + "|" + T["BasePolicy"].astype(str)
+    T["make_fault"]     = T["Make"].astype(str) + "|" + T["Fault"].astype(str)
+    T["agent_fault"]    = T["AgentType"].astype(str) + "|" + T["Fault"].astype(str)
+
+    # Risk indicators
+    T["no_witness_no_police"] = ((T["WitnessPresent"].astype(str) == "No") &
+                                  (T["PoliceReportFiled"].astype(str) == "No")).astype(float)
+    T["policyholder_fault"] = (T["Fault"].astype(str) == "Policy Holder").astype(float)
+    T["external_agent"]     = (T["AgentType"].astype(str) == "External").astype(float)
+
+    # Vehicle & financial features
+    T["ded_per_price"]      = T["Deductible"] / (T["VehiclePrice"] + 1)
+    T["high_deductible"]    = (T["Deductible"] >= 400).astype(float)
+    T["old_vehicle"]        = (T["AgeOfVehicle"].fillna(0) >= 4).astype(float)
+    T["new_vehicle"]        = (T["AgeOfVehicle"].fillna(99) == 0).astype(float)
+    T["has_past_claims"]    = (T["PastNumberOfClaims"].fillna(0) > 0).astype(float)
+    T["multi_supplements"]  = (T["NumberOfSuppliments"].fillna(0) >= 2).astype(float)
+    T["recent_addr_change"] = (T["AddressChange_Claim"].fillna(99) <= 1).astype(float)
+
+    # Frequency encoding for Make
+    if make_freq_map is not None:
+        T["make_freq"] = T["Make"].astype(str).map(make_freq_map).fillna(0)
+
+    # Category columns
+    cat_interactions = ["fault_policy", "fault_veh_base", "fault_veh_cat", "area_veh_cat",
+                        "fault_area", "make_policy", "make_fault", "agent_fault"]
+    for c in NOMINAL + cat_interactions:
+        if c in T.columns:
+            T[c] = T[c].astype("category")
+    return T
+
+
+def design(kind, X, make_freq_map=None):
+    return tree_features(X, make_freq_map) if kind == "tree" else X
+
+
+def to_percentile(reference_sorted, scores):
+    """Share of the reference (out-of-fold) scores that are <= each score: a 0-1 'how suspicious' scale."""
+    return np.searchsorted(reference_sorted, scores, side="right") / len(reference_sorted)
 
 
 class FraudScorer:
-    """
-    Production-ready fraud scorer wrapping the fitted ensemble.
-    """
+    """Fitted ensemble. score() returns a 0-1 suspicion score: the average, over the models, of where the
+    claim ranks compared with out-of-fold scores of the development claims (higher = more suspicious)."""
 
-    def __init__(self, fitted, reference, threshold=0.70, review_rate=0.30):
+    def __init__(self, fitted, reference, threshold=None, review_rate=None, make_freq_map=None):
         self.fitted = fitted
         self.reference = reference
         self.threshold = threshold
         self.review_rate = review_rate
-        self.model_names = list(fitted.keys())
+        self.make_freq_map = make_freq_map
 
-    def predict_proba(self, X_tree=None, X_raw=None, X_catboost=None):
-        probas = {}
-        for name, (kind, model) in self.fitted.items():
-            if kind == "tree" and X_tree is not None:
-                probas[name] = model.predict_proba(X_tree)[:, 1]
-            elif kind == "onehot" and X_raw is not None:
-                probas[name] = model.predict_proba(X_raw)[:, 1]
-            elif kind == "catboost" and X_catboost is not None:
-                probas[name] = model.predict_proba(X_catboost)[:, 1]
-        return probas
+    def model_scores(self, df):
+        X = clean(df)
+        Xtree = design("tree", X, self.make_freq_map)
+        out = {}
+        for name, (kind, est) in self.fitted.items():
+            if kind == "catboost":
+                CB = Xtree.copy()
+                for c in CB.columns:
+                    if str(CB[c].dtype) == "category":
+                        CB[c] = CB[c].astype(str)
+                out[name] = est.predict_proba(CB)[:, 1]
+            elif kind in ("numeric", "numeric_fill"):
+                Xnum = Xtree.copy()
+                for c in Xnum.columns:
+                    if str(Xnum[c].dtype) == "category":
+                        Xnum[c] = Xnum[c].cat.codes.astype(float)
+                if kind == "numeric_fill":
+                    Xnum = Xnum.fillna(-999)
+                out[name] = est.predict_proba(Xnum)[:, 1]
+            else:
+                out[name] = est.predict_proba(Xtree)[:, 1]
+        return out
 
-    def score(self, X_tree=None, X_raw=None, X_catboost=None):
-        probas = self.predict_proba(X_tree, X_raw, X_catboost)
-        if not probas:
-            raise ValueError("No model predictions — check feature matrices.")
-        return _rank_average(probas)
+    def score(self, df):
+        scores = self.model_scores(df)
+        return np.mean([to_percentile(self.reference[n], s) for n, s in scores.items()], axis=0)
 
-    def flag(self, scores):
-        pct = to_percentile(scores)
-        return pct >= self.threshold
-
-    def risk_tier(self, scores):
-        pct = to_percentile(scores)
-        tiers = np.full(len(scores), "low", dtype=object)
-        tiers[pct >= design["thresholds"]["medium"]] = "medium"
-        tiers[pct >= design["thresholds"]["high"]] = "high"
-        return tiers
-
-    def explain(self, X_tree, idx, top_n=5):
-        tree_models = [(n, m) for n, (k, m) in self.fitted.items() if k == "tree"]
-        if not tree_models:
-            return []
-        name, model = tree_models[0]
-        contribs = model.predict_proba(X_tree.iloc[[idx]], pred_contrib=True)[0]
-        feat_contrib = list(zip(X_tree.columns, contribs[:-1]))
-        feat_contrib.sort(key=lambda x: abs(x[1]), reverse=True)
-        return feat_contrib[:top_n]
+    def flag(self, df):
+        if self.threshold is None:
+            raise ValueError("No threshold stored; set scorer.threshold first.")
+        return self.score(df) >= self.threshold
 
 
 def save_scorer(scorer, path):
     joblib.dump(scorer, path)
+
 
 def load_scorer(path):
     return joblib.load(path)
