@@ -1,0 +1,13 @@
+{
+  "final_ensemble": [
+    "LightGBM",
+    "CatBoost",
+    "HistGBM"
+  ],
+  "review_rate": 0.3,
+  "threshold": 0.7,
+  "best_f1_threshold": 0.8365758754863813,
+  "cv_ap": 0.2578738052982614,
+  "cv_auc": 0.8531921329301239,
+  "seed": 42
+}
