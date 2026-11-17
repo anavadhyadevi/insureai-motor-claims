@@ -1,0 +1,481 @@
+import React, { useState } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
+  KeyboardAvoidingView, Platform, Alert,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { scoreFraud, submitClaim } from '../data/apiClient';
+import { useTheme } from '../data/themeStore';
+import { useI18n } from '../data/i18n';
+
+const MAKES = ['Maruti Suzuki', 'Hyundai', 'Tata', 'Honda', 'Toyota', 'Ford', 'Mahindra', 'Kia', 'BMW', 'Mercedes'];
+const VEHICLE_CATEGORIES = ['Hatchback', 'Sedan', 'SUV', 'MUV'];
+const BASE_POLICIES = ['Comprehensive', 'Third-Party Only', 'Standalone OD'];
+const ACCIDENT_AREAS = ['Urban', 'Rural'];
+const FAULT_OPTIONS = ['Policy Holder', 'Third Party'];
+
+const initialForm = {
+  fullName: '',
+  email: '',
+  phone: '',
+  policyNumber: '',
+  make: '',
+  vehicleCategory: '',
+  basePolicy: '',
+  accidentDate: '',
+  accidentArea: '',
+  fault: '',
+  description: '',
+  policeReport: 'No',
+  witnessPresent: 'No',
+};
+
+function SelectField({ label, value, options, onSelect, colors }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.fieldWrap}>
+      <Text style={[styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      <TouchableOpacity style={[styles.selectBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={() => setOpen(!open)}>
+        <Text style={[styles.selectText, { color: colors.text }, !value && { color: colors.textLight }]}>
+          {value || `Select ${label.toLowerCase()}`}
+        </Text>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textLight} />
+      </TouchableOpacity>
+      {open && (
+        <View style={[styles.dropdown, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <ScrollView style={{ maxHeight: 180 }} nestedScrollEnabled>
+            {options.map(opt => (
+              <TouchableOpacity
+                key={opt}
+                style={[styles.dropdownItem, opt === value && styles.dropdownItemActive]}
+                onPress={() => { onSelect(opt); setOpen(false); }}
+              >
+                <Text style={[styles.dropdownText, { color: colors.text }, opt === value && styles.dropdownTextActive]}>{opt}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export default function FileClaimScreen({ navigation }) {
+  const { t } = useI18n();
+  const { isDark, colors } = useTheme();
+  const [form, setForm] = useState(initialForm);
+  const [photos, setPhotos] = useState([]);
+  const [step, setStep] = useState(1);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [fraudResult, setFraudResult] = useState(null);
+  const [claimId, setClaimId] = useState(null);
+
+  const set = (field, value) => setForm({ ...form, [field]: value });
+
+  const pickPhotos = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Needed', 'Please allow gallery access to upload photos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets) {
+      setPhotos(prev => [...prev, ...result.assets]);
+    }
+  };
+
+  const takePhoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Needed', 'Please allow camera access to take photos.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      quality: 0.8,
+      allowsEditing: true,
+      aspect: [4, 3],
+    });
+    if (!result.canceled && result.assets?.[0]) {
+      setPhotos(prev => [...prev, result.assets[0]]);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    try {
+      const [fraudRes, claimRes] = await Promise.allSettled([
+        scoreFraud({
+          Make: form.make,
+          VehicleCategory: form.vehicleCategory,
+          BasePolicy: form.basePolicy,
+          AccidentArea: form.accidentArea,
+          Fault: form.fault,
+          PoliceReportFiled: form.policeReport,
+          WitnessPresent: form.witnessPresent,
+        }),
+        submitClaim(form),
+      ]);
+      if (fraudRes.status === 'fulfilled') setFraudResult(fraudRes.value);
+      if (claimRes.status === 'fulfilled') setClaimId(claimRes.value.claim_id);
+    } catch {
+      // Backend offline — proceed with submission anyway
+    } finally {
+      setSubmitting(false);
+      setSubmitted(true);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
+        <View style={styles.successContainer}>
+          <View style={styles.successIconWrap}>
+            <Ionicons name="checkmark-circle" size={72} color={Colors.success} />
+          </View>
+          <Text style={[styles.successTitle, { color: colors.text }]}>{t('claimSubmitted')}</Text>
+          {claimId && <Text style={styles.claimIdText}>Claim ID: {claimId}</Text>}
+          <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
+            {t('claimRecorded')}
+          </Text>
+          {fraudResult && (
+            <View style={[styles.fraudCard, { backgroundColor: colors.card, borderColor: fraudResult.flagged ? Colors.error + '40' : Colors.success + '40' }]}>
+              <View style={styles.fraudHeader}>
+                <Ionicons name={fraudResult.flagged ? 'warning' : 'shield-checkmark'} size={20} color={fraudResult.flagged ? Colors.error : Colors.success} />
+                <Text style={[styles.fraudTitle, { color: fraudResult.flagged ? Colors.error : Colors.success }]}>
+                  Fraud Score: {Math.round(fraudResult.score * 100)}%
+                </Text>
+              </View>
+              {fraudResult.risk_factors?.length > 0 && (
+                <View style={styles.fraudFactors}>
+                  {fraudResult.risk_factors.map((f, i) => (
+                    <Text key={i} style={[styles.fraudFactor, { color: colors.textSecondary }]}>• {f}</Text>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+          <Text style={[styles.successNote, { color: colors.textLight }]}>
+            {t('reviewNote')}
+          </Text>
+          <TouchableOpacity
+            style={styles.successBtn}
+            onPress={() => { setSubmitted(false); setForm(initialForm); setPhotos([]); setStep(1); setFraudResult(null); setClaimId(null); }}
+          >
+            <Text style={styles.successBtnText}>{t('fileAnotherClaim')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.goBackBtn} onPress={() => navigation.goBack()}>
+            <Text style={styles.goBackText}>{t('goBack')}</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
+      <LinearGradient colors={colors.gradient.primary} style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={22} color={Colors.white} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>{t('fileClaimTitle')}</Text>
+        <View style={{ width: 32 }} />
+      </LinearGradient>
+
+      {/* Step indicator */}
+      <View style={[styles.stepBar, { backgroundColor: colors.card, borderBottomColor: colors.borderLight }]}>
+        {[t('personalInfo'), t('accidentDetails'), t('photosAndSubmit')].map((label, i) => (
+          <View key={label} style={styles.stepItem}>
+            <View style={[styles.stepDot, { backgroundColor: colors.borderLight }, i + 1 <= step && styles.stepDotActive]}>
+              {i + 1 < step ? (
+                <Ionicons name="checkmark" size={12} color={Colors.white} />
+              ) : (
+                <Text style={[styles.stepNum, i + 1 <= step && styles.stepNumActive]}>{i + 1}</Text>
+              )}
+            </View>
+            <Text style={[styles.stepLabel, i + 1 <= step && styles.stepLabelActive]}>{label}</Text>
+            {i < 2 && <View style={[styles.stepLine, i + 1 < step && styles.stepLineActive]} />}
+          </View>
+        ))}
+      </View>
+
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          {step === 1 && (
+            <View style={[styles.formCard, { backgroundColor: colors.card }]}>
+              <Text style={[styles.formTitle, { color: colors.text }]}>{t('personalInformation')}</Text>
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('fullNameLabel')}</Text>
+                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="Enter your full name" placeholderTextColor={colors.textLight} value={form.fullName} onChangeText={v => set('fullName', v)} />
+              </View>
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('emailAddress')}</Text>
+                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="you@example.com" placeholderTextColor={colors.textLight} value={form.email} onChangeText={v => set('email', v)} keyboardType="email-address" autoCapitalize="none" />
+              </View>
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Phone</Text>
+                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="+91 XXXXX XXXXX" placeholderTextColor={colors.textLight} value={form.phone} onChangeText={v => set('phone', v)} keyboardType="phone-pad" />
+              </View>
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('policyNumberLabel')}</Text>
+                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="e.g. BA-PKG-2024-001234" placeholderTextColor={colors.textLight} value={form.policyNumber} onChangeText={v => set('policyNumber', v)} />
+              </View>
+              <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(2)}>
+                <Text style={styles.nextBtnText}>Next</Text>
+                <Ionicons name="arrow-forward" size={18} color={Colors.white} />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {step === 2 && (
+            <View style={[styles.formCard, { backgroundColor: colors.card }]}>
+              <Text style={[styles.formTitle, { color: colors.text }]}>{t('accidentDetails')}</Text>
+              <SelectField label={t('vehicleMake')} value={form.make} options={MAKES} onSelect={v => set('make', v)} colors={colors} />
+              <SelectField label={t('vehicleCategory')} value={form.vehicleCategory} options={VEHICLE_CATEGORIES} onSelect={v => set('vehicleCategory', v)} colors={colors} />
+              <SelectField label={t('policyType')} value={form.basePolicy} options={BASE_POLICIES} onSelect={v => set('basePolicy', v)} colors={colors} />
+              <SelectField label={t('accidentArea')} value={form.accidentArea} options={ACCIDENT_AREAS} onSelect={v => set('accidentArea', v)} colors={colors} />
+              <SelectField label={t('fault')} value={form.fault} options={FAULT_OPTIONS} onSelect={v => set('fault', v)} colors={colors} />
+              <SelectField label={t('policeReportFiled')} value={form.policeReport} options={['Yes', 'No']} onSelect={v => set('policeReport', v)} colors={colors} />
+              <SelectField label={t('witnessPresent')} value={form.witnessPresent} options={['Yes', 'No']} onSelect={v => set('witnessPresent', v)} colors={colors} />
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('description')}</Text>
+                <TextInput
+                  style={[styles.textInput, styles.textArea, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                  placeholder="Describe what happened..."
+                  placeholderTextColor={colors.textLight}
+                  value={form.description}
+                  onChangeText={v => set('description', v)}
+                  multiline
+                  numberOfLines={4}
+                  textAlignVertical="top"
+                />
+              </View>
+              <View style={styles.btnRow}>
+                <TouchableOpacity style={[styles.backStepBtn, { borderColor: colors.border }]} onPress={() => setStep(1)}>
+                  <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
+                  <Text style={[styles.backStepText, { color: colors.textSecondary }]}>Back</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(3)}>
+                  <Text style={styles.nextBtnText}>Next</Text>
+                  <Ionicons name="arrow-forward" size={18} color={Colors.white} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {step === 3 && (
+            <View style={[styles.formCard, { backgroundColor: colors.card }]}>
+              <Text style={[styles.formTitle, { color: colors.text }]}>{t('uploadPhotos')}</Text>
+
+              <View style={styles.photoActions}>
+                <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
+                  <LinearGradient colors={Colors.gradient.primary} style={styles.photoBtnGradient}>
+                    <Ionicons name="camera" size={24} color={Colors.white} />
+                  </LinearGradient>
+                  <Text style={[styles.photoBtnLabel, { color: colors.text }]}>{t('camera')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.photoBtn} onPress={pickPhotos}>
+                  <LinearGradient colors={Colors.gradient.secondary} style={styles.photoBtnGradient}>
+                    <Ionicons name="images" size={24} color={Colors.white} />
+                  </LinearGradient>
+                  <Text style={[styles.photoBtnLabel, { color: colors.text }]}>{t('gallery')}</Text>
+                </TouchableOpacity>
+              </View>
+
+              {photos.length > 0 && (
+                <View style={styles.photoList}>
+                  {photos.map((p, i) => (
+                    <View key={i} style={styles.photoChip}>
+                      <Ionicons name="image" size={14} color={Colors.secondary} />
+                      <Text style={styles.photoChipText} numberOfLines={1}>Photo {i + 1}</Text>
+                      <TouchableOpacity onPress={() => setPhotos(photos.filter((_, j) => j !== i))}>
+                        <Ionicons name="close-circle" size={16} color={Colors.textLight} />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Summary */}
+              <View style={[styles.summaryCard, { backgroundColor: colors.background }]}>
+                <Text style={[styles.summaryTitle, { color: colors.text }]}>{t('claimSummary')}</Text>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('name')}</Text>
+                  <Text style={styles.summaryValue}>{form.fullName || '-'}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('policy')}</Text>
+                  <Text style={styles.summaryValue}>{form.policyNumber || '-'}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('vehicle')}</Text>
+                  <Text style={styles.summaryValue}>{form.make} {form.vehicleCategory}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('area')}</Text>
+                  <Text style={styles.summaryValue}>{form.accidentArea || '-'}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('fault')}</Text>
+                  <Text style={styles.summaryValue}>{form.fault || '-'}</Text>
+                </View>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>{t('photos')}</Text>
+                  <Text style={styles.summaryValue}>{photos.length} {t('uploaded')}</Text>
+                </View>
+              </View>
+
+              <View style={styles.btnRow}>
+                <TouchableOpacity style={[styles.backStepBtn, { borderColor: colors.border }]} onPress={() => setStep(2)}>
+                  <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
+                  <Text style={[styles.backStepText, { color: colors.textSecondary }]}>Back</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.submitBtn, submitting && { opacity: 0.7 }]} onPress={handleSubmit} disabled={submitting}>
+                  <Text style={styles.submitBtnText}>{submitting ? t('submitting') : t('submitClaim')}</Text>
+                  <Ionicons name={submitting ? 'hourglass' : 'checkmark-circle'} size={18} color={Colors.white} />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
+  },
+  backBtn: { padding: Spacing.xs },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.white, textAlign: 'center' },
+  stepBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: Spacing.xl, paddingVertical: Spacing.base,
+    backgroundColor: Colors.white, borderBottomWidth: 1, borderBottomColor: Colors.borderLight,
+  },
+  stepItem: { flexDirection: 'row', alignItems: 'center' },
+  stepDot: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.borderLight,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepDotActive: { backgroundColor: Colors.secondary },
+  stepNum: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textLight },
+  stepNumActive: { color: Colors.white },
+  stepLabel: { fontSize: FontSize.xs, color: Colors.textLight, marginLeft: 4, fontWeight: '500' },
+  stepLabelActive: { color: Colors.secondary, fontWeight: '600' },
+  stepLine: {
+    width: 20, height: 2, backgroundColor: Colors.borderLight, marginHorizontal: 4,
+  },
+  stepLineActive: { backgroundColor: Colors.secondary },
+  content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
+  formCard: {
+    backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
+    ...Shadow.sm,
+  },
+  formTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.lg },
+  fieldWrap: { marginBottom: Spacing.base, zIndex: 1 },
+  fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text, marginBottom: Spacing.sm },
+  textInput: {
+    backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1,
+    borderColor: Colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.md,
+    fontSize: FontSize.base, color: Colors.text,
+  },
+  textArea: { minHeight: 90, paddingTop: Spacing.md },
+  selectBtn: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1,
+    borderColor: Colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.md,
+  },
+  selectText: { fontSize: FontSize.base, color: Colors.text },
+  placeholder: { color: Colors.textLight },
+  dropdown: {
+    backgroundColor: Colors.white, borderRadius: Radius.md, borderWidth: 1,
+    borderColor: Colors.border, marginTop: 4, overflow: 'hidden', ...Shadow.md,
+  },
+  dropdownItem: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.md },
+  dropdownItemActive: { backgroundColor: Colors.secondary + '15' },
+  dropdownText: { fontSize: FontSize.base, color: Colors.text },
+  dropdownTextActive: { color: Colors.secondaryDark, fontWeight: '600' },
+  btnRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.lg },
+  nextBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: Colors.secondary, borderRadius: Radius.md,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, gap: Spacing.sm,
+    flex: 1, marginLeft: Spacing.sm,
+  },
+  nextBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  backStepBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, gap: Spacing.xs,
+  },
+  backStepText: { fontSize: FontSize.base, color: Colors.textSecondary, fontWeight: '500' },
+  submitBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: Colors.success, borderRadius: Radius.md,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, gap: Spacing.sm,
+    flex: 1, marginLeft: Spacing.sm,
+  },
+  submitBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  photoActions: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.lg },
+  photoBtn: { flex: 1, alignItems: 'center' },
+  photoBtnGradient: {
+    width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  photoBtnLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text },
+  photoList: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg },
+  photoChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: Colors.secondary + '15', paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm, borderRadius: Radius.full,
+  },
+  photoChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontWeight: '500', maxWidth: 80 },
+  summaryCard: {
+    backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.base,
+    marginBottom: Spacing.md,
+  },
+  summaryTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
+  summaryRow: {
+    flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm,
+  },
+  summaryLabel: { fontSize: FontSize.sm, color: Colors.textSecondary },
+  summaryValue: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text },
+  successContainer: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xxl,
+  },
+  successIconWrap: { marginBottom: Spacing.lg },
+  successTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm },
+  successSubtitle: { fontSize: FontSize.base, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.sm },
+  successNote: { fontSize: FontSize.sm, color: Colors.textLight, textAlign: 'center', marginBottom: Spacing.xl },
+  successBtn: {
+    backgroundColor: Colors.secondary, borderRadius: Radius.md,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing.xxl, marginBottom: Spacing.md,
+  },
+  successBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  goBackBtn: { paddingVertical: Spacing.sm },
+  goBackText: { fontSize: FontSize.base, color: Colors.textSecondary },
+  claimIdText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.secondary, marginBottom: Spacing.sm },
+  fraudCard: {
+    backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.base,
+    borderWidth: 1, marginBottom: Spacing.md, width: '100%', ...Shadow.sm,
+  },
+  fraudHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
+  fraudTitle: { fontSize: FontSize.base, fontWeight: '700' },
+  fraudFactors: { marginTop: Spacing.xs },
+  fraudFactor: { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: 4, lineHeight: 18 },
+});
