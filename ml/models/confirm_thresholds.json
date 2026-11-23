@@ -1,0 +1,10 @@
+{
+  "damage": {
+    "dent": 0.68,
+    "scratch": 0.77,
+    "crack": 0.81,
+    "glass shatter": 0.0,
+    "lamp broken": 0.16,
+    "tire flat": 0.04
+  }
+}
