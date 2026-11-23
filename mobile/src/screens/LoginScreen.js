@@ -22,7 +22,7 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = () => {
     const account = mockAccounts.find(
-      a => a.email.toLowerCase() === email.toLowerCase() && a.password === password
+      a => a.email.toLowerCase() === email.toLowerCase() && a.pin === password
     );
     if (!account) {
       setError('Invalid email or password. Try a quick sign-in below.');
