@@ -11,3 +11,36 @@
   --color-surface: #f8fafc;
   --color-surface-dark: #1e293b;
 }
+
+/* Force mobile app frame */
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #e5e7eb;
+}
+
+#root {
+  width: 100%;
+  max-width: 430px;
+  height: 100vh;
+  max-height: 932px;
+  background: #f9fafb;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 60px rgba(0,0,0,0.12);
+  border-radius: 0;
+}
+
+@media (min-width: 500px) {
+  #root {
+    border-radius: 32px;
+    height: 90vh;
+    border: 8px solid #1c1917;
+  }
+}
