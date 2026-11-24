@@ -70,26 +70,45 @@ export const getClaimTimeline = (claimId) => request(`/api/claims/${claimId}/tim
 export const listNotifications = () => request('/api/notifications');
 export const markNotificationRead = (id) => request(`/api/notifications/${id}/read`, { method: 'POST' });
 
-export async function uploadPhoto(claimId, asset) {
-  const formData = new FormData();
-  formData.append('file', {
-    uri: asset.uri,
-    name: asset.fileName || `damage-${Date.now()}.jpg`,
-    type: asset.mimeType || asset.type || 'image/jpeg',
+function readLocalFileAsBlob(uri, mimeType) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', uri, true);
+    xhr.responseType = 'blob';
+    xhr.onload = () => {
+      if (xhr.status !== 0 && (xhr.status < 200 || xhr.status >= 300)) {
+        reject(new Error(`Unable to read selected file (${xhr.status}).`));
+        return;
+      }
+      if (!(xhr.response instanceof Blob)) {
+        reject(new Error('Unable to read selected file as a Blob.'));
+        return;
+      }
+      resolve(new Blob([xhr.response], { type: mimeType }));
+    };
+    xhr.onerror = () => reject(new Error('Unable to read selected file.'));
+    xhr.ontimeout = () => reject(new Error('Reading the selected file timed out.'));
+    xhr.timeout = 60000;
+    xhr.send();
   });
+}
+
+export async function uploadPhoto(claimId, asset) {
+  const name = asset.fileName || `damage-${Date.now()}.jpg`;
+  const type = asset.mimeType || asset.type || 'image/jpeg';
+  const formData = new FormData();
+  formData.append('file', await readLocalFileAsBlob(asset.uri, type), name);
   return request(`/api/claims/${claimId}/photos`, {
     method: 'POST', body: formData, timeout: 120000,
   });
 }
 
 export async function uploadDocument(claimId, docType, asset) {
+  const name = asset.name || asset.fileName || `${docType}.bin`;
+  const type = asset.mimeType || asset.type || 'application/octet-stream';
   const formData = new FormData();
   formData.append('doc_type', docType);
-  formData.append('file', {
-    uri: asset.uri,
-    name: asset.name || asset.fileName || `${docType}.bin`,
-    type: asset.mimeType || asset.type || 'application/octet-stream',
-  });
+  formData.append('file', await readLocalFileAsBlob(asset.uri, type), name);
   return request(`/api/claims/${claimId}/documents`, {
     method: 'POST', body: formData, timeout: 60000,
   });

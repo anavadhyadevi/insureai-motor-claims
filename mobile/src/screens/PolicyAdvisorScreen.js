@@ -218,7 +218,7 @@ export default function PolicyAdvisorScreen({ navigation }) {
               <TouchableOpacity
                 style={[styles.resultBtn, { backgroundColor: Colors.secondary }]}
                 activeOpacity={0.85}
-                onPress={() => navigation.navigate('ChoosePolicy')}
+                onPress={() => navigation.navigate('Home', { screen: 'ChoosePolicy' })}
               >
                 <Text style={styles.resultBtnText}>Choose This Policy</Text>
                 <Ionicons name="arrow-forward" size={18} color={Colors.white} />

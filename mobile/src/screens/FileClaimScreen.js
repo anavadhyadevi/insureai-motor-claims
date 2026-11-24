@@ -89,6 +89,7 @@ export default function FileClaimScreen({ navigation }) {
   const [recommendation, setRecommendation] = useState(null);
   const [locationUnavailable, setLocationUnavailable] = useState(false);
   const uploadedAssets = useRef(new Set());
+  const claimIdRef = useRef(null);
 
   const selectedPolicy = policies.find((policy) => policy.policy_id === selectedPolicyId) || policies[0];
 
@@ -166,7 +167,7 @@ export default function FileClaimScreen({ navigation }) {
       Alert.alert('Add incident details', 'Describe what happened before submitting the claim.');
       return;
     }
-    let currentClaimId = claimId;
+    let currentClaimId = claimIdRef.current || claimId;
     setSubmitting(true);
     try {
       if (!currentClaimId) {
@@ -180,6 +181,7 @@ export default function FileClaimScreen({ navigation }) {
           claimed_amount: 0,
         });
         currentClaimId = created.claim_id;
+        claimIdRef.current = currentClaimId;
         setClaimId(currentClaimId);
       }
       for (const photo of photos) {
@@ -234,7 +236,7 @@ export default function FileClaimScreen({ navigation }) {
           </Text>
           <TouchableOpacity
             style={styles.successBtn}
-            onPress={() => { setSubmitted(false); setForm({ ...initialForm, fullName: user?.name || '', email: user?.email || '' }); setPhotos([]); setDocuments({}); setStep(1); setRecommendation(null); setClaimId(null); setLocationUnavailable(false); setSelectedPolicyId(policies[0]?.policy_id || null); uploadedAssets.current.clear(); }}
+            onPress={() => { setSubmitted(false); setForm({ ...initialForm, fullName: user?.name || '', email: user?.email || '' }); setPhotos([]); setDocuments({}); setStep(1); setRecommendation(null); setClaimId(null); claimIdRef.current = null; setLocationUnavailable(false); setSelectedPolicyId(policies[0]?.policy_id || null); uploadedAssets.current.clear(); }}
           >
             <Text style={styles.successBtnText}>{t('fileAnotherClaim')}</Text>
           </TouchableOpacity>
