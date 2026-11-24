@@ -245,7 +245,7 @@ export default function FileClaimScreen({ navigation }) {
           </TouchableOpacity>
           {claimId && (
             <TouchableOpacity style={styles.goBackBtn} onPress={() => navigation.navigate('ClaimDetails', { claimId })}>
-              <Text style={styles.goBackText}>View claim findings and timeline</Text>
+              <Text style={styles.goBackText}>View this claim</Text>
             </TouchableOpacity>
           )}
         </View>

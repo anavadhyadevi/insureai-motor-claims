@@ -9,10 +9,23 @@ import { getClaimExplanation, getClaimTimeline } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 
-function displayStatus(status) {
-  if (status === 'confirmed') return 'Confirmed';
-  if (status === 'possible') return 'Possible (sent for review)';
-  return 'Unknown (needs review)';
+function displayStatus(finding) {
+  if (finding.damage_status === 'confirmed' && finding.needs_review === false) return 'Detected';
+  return 'Needs a second look';
+}
+
+function uniqueMessages(messages) {
+  const seen = new Set();
+  return messages
+    .filter((message) => typeof message === 'string')
+    .map((message) => message.trim())
+    .filter((message) => {
+      if (!message) return false;
+      const key = message.replace(/\s+/g, ' ').toLocaleLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 }
 
 function formatDate(value) {
@@ -47,6 +60,13 @@ export default function ClaimDetailsScreen({ route, navigation }) {
   }, [claimId, refreshNotifications]);
 
   const claimNotifications = notifications.filter((item) => item.claim_id === claimId);
+  const recommendationMessages = explanation?.recommendation
+    ? uniqueMessages([
+      explanation.recommendation.route,
+      explanation.recommendation.reasoning,
+      ...(explanation.recommendation.evidence || []).map((item) => item.reason),
+    ])
+    : [];
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -65,11 +85,12 @@ export default function ClaimDetailsScreen({ route, navigation }) {
 
         {explanation?.recommendation && (
           <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>AI recommendation (advisory)</Text>
-            <Text style={[styles.body, { color: colors.text }]}>{explanation.recommendation.route}</Text>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{explanation.recommendation.reasoning}</Text>
-            {explanation.recommendation.evidence?.map((item, index) => (
-              <Text key={index} style={[styles.detailLine, { color: colors.textSecondary }]}>• {item.reason}</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Claim status</Text>
+            {recommendationMessages[0] ? (
+              <Text style={[styles.body, { color: colors.text }]}>{recommendationMessages[0]}</Text>
+            ) : null}
+            {recommendationMessages.slice(1).map((message, index) => (
+              <Text key={`${message}-${index}`} style={[styles.detailLine, { color: colors.textSecondary }]}>• {message}</Text>
             ))}
           </View>
         )}
@@ -77,8 +98,9 @@ export default function ClaimDetailsScreen({ route, navigation }) {
         {explanation?.coverage?.map((item, index) => (
           <View key={`coverage-${index}`} style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Coverage explanation</Text>
-            <Text style={[styles.body, { color: colors.text }]}>{item.coverage_status}</Text>
-            <Text style={[styles.body, { color: colors.textSecondary }]}>{item.explanation}</Text>
+            {uniqueMessages([item.coverage_status, item.explanation]).map((message, messageIndex) => (
+              <Text key={`${message}-${messageIndex}`} style={[styles.body, { color: messageIndex === 0 ? colors.text : colors.textSecondary }]}>{message}</Text>
+            ))}
           </View>
         ))}
 
@@ -88,8 +110,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
             <View key={finding.finding_id} style={[styles.finding, { borderBottomColor: colors.borderLight }]}>
               <Text style={[styles.findingTitle, { color: colors.text }]}>{finding.part} · {finding.damage_type}</Text>
               <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Severity: {finding.severity || '—'}</Text>
-              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Confidence: {Math.round((finding.confidence || 0) * 100)}%</Text>
-              <Text style={[styles.detailLine, { color: finding.damage_status === 'confirmed' ? Colors.success : Colors.warning }]}>{displayStatus(finding.damage_status)}</Text>
+              <Text style={[styles.detailLine, { color: finding.damage_status === 'confirmed' && finding.needs_review === false ? Colors.success : Colors.warning }]}>{displayStatus(finding)}</Text>
             </View>
           )) : (
             <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading findings…' : 'No damage findings are available for this claim.'}</Text>
@@ -108,7 +129,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           {timeline.length ? timeline.map((event, index) => (
             <View key={`${event.action}-${index}`} style={[styles.timelineRow, { borderLeftColor: Colors.secondary }]}>
               <Text style={[styles.findingTitle, { color: colors.text }]}>{event.action.replace(/_/g, ' ')}</Text>
-              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{event.actor_type} · {formatDate(event.logged_at)}</Text>
+              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{formatDate(event.logged_at)}</Text>
             </View>
           )) : <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading timeline…' : 'No timeline events yet.'}</Text>}
         </View>

@@ -2,7 +2,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,10 +17,17 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     cors_origins: str = "http://localhost:8081,http://localhost:19006,http://localhost:3000"
     upload_dir: Path = ROOT / "backend" / "private_uploads"
-    # PLACEHOLDER: tune using validated project data; never treat as a fraud verdict.
-    fraud_score_cutoff: float = 0.70
+    # PLACEHOLDERS: tune on validated local data; scorer rank is not a fraud probability.
+    fraud_medium_cutoff: float = Field(default=0.60, ge=0.0, le=1.0)
+    fraud_high_cutoff: float = Field(default=0.80, ge=0.0, le=1.0)
     # PLACEHOLDER: tune after extraction confidence is calibrated.
     field_confidence_cutoff: float = 0.70
+
+    @model_validator(mode="after")
+    def validate_fraud_cutoffs(self):
+        if self.fraud_high_cutoff < self.fraud_medium_cutoff:
+            raise ValueError("FRAUD_HIGH_CUTOFF must be greater than or equal to FRAUD_MEDIUM_CUTOFF")
+        return self
 
     @property
     def allowed_origins(self) -> list[str]:

@@ -41,6 +41,7 @@ Register at `POST /api/auth/register`, log in at `POST /api/auth/login`, and pas
 | `GET /api/claims/{id}/explanation`, `/timeline` | Evidence report and chronological audit events |
 | `GET /api/location/nearest-police?lat=…&lon=…` | Authenticated; up to three nearby OSM police nodes; empty list plus message on lookup failure |
 | `GET /api/review/queue` | Investigator/admin only |
+| `GET /api/review/{id}/decision` | Investigator/admin only; recommendation plus protected fraud assessment |
 | `POST /api/review/{id}/decision` | Investigator/admin only; a reason is mandatory when a decision overrides the recommendation |
 | `GET /api/notifications`; `POST /api/notifications/{id}/read` | Authenticated, own notifications only |
 | `GET /api/reports/summary` | Admin only |
@@ -50,7 +51,7 @@ Register at `POST /api/auth/register`, log in at `POST /api/auth/login`, and pas
 Legacy frontend compatibility routes:
 
 - `POST /api/vision/analyse` accepts multipart `file`, returns unchanged `image/findings/summary/note` fields plus `damages[]` expected by the current screen. `estimated_cost` and `depreciation_note` are null; the screen's own fallback display text applies.
-- `POST /api/fraud/score` preserves `score`, `flagged`, and `risk_factors` keys but explicitly returns `score: null`, `available: false`, and a stub note. No prediction is made.
+- `POST /api/fraud/score` is investigator/admin only. It preserves `score`, `flagged`, and `risk_factors`; supply `claim_id` to read its saved assessment.
 - `POST /api/rag/ask` preserves `answer` and `sources` keys and explicitly identifies the disconnected knowledge base.
 - `POST /api/claims/submit` accepts the current screen's query fields only when an Authorization token identifies a claimant who owns the supplied `policyNumber`. It uses no client supplied name/email as identity. It cannot upload the selected photos; use the secured photo route.
 
@@ -65,6 +66,20 @@ The UI design can stay as it is. The mobile app needs these API wiring changes b
 5. Hide the fraud score card when `available` is false (or display the response note). The current UI assumes a numeric score and would display a misleading zero for `null`.
 6. The claim form has no claimed amount or coordinates; add those fields if they should be supplied to the canonical claim create route. Otherwise the current backend creates the legacy claim with amount zero and no location.
 
+## Fraud model behavior
+
+The existing artifact at `ml/03_fraud_model/final_fraud_outputs/final_fraud_scorer.joblib` is loaded once by the backend. Startup adds `ml/03_fraud_model` to `sys.path` so the saved `fraud_scoring.FraudScorer` class can be imported. The score is a 0–1 percentile rank against the training reference scores, not a probability that a claimant committed fraud. The displayed percent is `score * 100`.
+
+`FRAUD_MEDIUM_CUTOFF` defaults to `0.60`; `FRAUD_HIGH_CUTOFF` defaults to `0.80`. Medium and High go to investigator review; High is marked priority. A Low score may auto-approve only after the duplicate check is clean, at least one finding exists, all findings are confirmed and do not need review, and the existing decision engine returns `proceed`. No route auto-rejects. Because the current extraction, inconsistency, and coverage modules report uncertainty, Low will continue through those existing review routes until those modules can establish certainty. When loading/scoring fails, the claim continues, its score is null, and the audit event records the step as `not run`; duplicate matching still runs.
+
+The claim-to-model builder emits 29 features. It derives only incident/claim date parts and two policy/claim elapsed-day bands; unsupported data remains NaN. `Year` is always NaN because the Kaggle training years are 1994–1996. `Deductible` is always NaN because policy values are in rupees while the training scale is 300–700 USD. Month, weekday and ordered category strings follow the exact vocabularies in `fraud_scoring.py`. The backend passes missing nominal values to CatBoost with an explicit `__missing__` category because this saved estimator rejects null categories; the builder's values remain NaN. Due to these missing features and a different product population, treat the score as an advisory triage signal only. Scores, risk levels, and duplicate results are visible only to investigators/admins and in audit records; claimant submit, explanation, timeline, and notification responses are sanitized.
+
+The already-present environment includes NumPy, pandas, joblib, scikit-learn and SciPy. The saved ensemble also requires `lightgbm` and `catboost`; they were not installed as part of this work. Once available in the environment, manually exercise the real artifact with:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.smoke_fraud
+```
+
 ## Trustworthy AI behavior and remaining stubs
 
 AI routes are advisory. The engine returns `human_review`, `request_documents`, or `proceed`; it never approves or rejects. Only an investigator decision can set Approved or Rejected, and all recommendations, decisions, and overrides are timestamped in `audit_log`. Config contains clearly marked placeholder values `FRAUD_SCORE_CUTOFF` and `FIELD_CONFIDENCE_CUTOFF`; validate them before relying on them.
@@ -72,7 +87,8 @@ AI routes are advisory. The engine returns `human_review`, `request_documents`, 
 - **Vision:** wired to existing trained models and the unchanged calibrated `analyse()` implementation. `damage_status` and `needs_review` are stored exactly as emitted and treated as authoritative.
 - **Document extraction:** stub. Returns no fields and states that it is not connected.
 - **Policy RAG / coverage:** stub. Coverage is always uncertain; no policy clauses are invented.
-- **Fraud scoring:** stub (`fraud_score: null`, `model_version: stub`). Exact vehicle/date/amount matching and pHash duplicate checks (Hamming distance ≤5) work. Cross-document inconsistencies are stubbed.
+- **Fraud scoring:** existing ensemble is wired. Exact vehicle/date/amount matching and pHash duplicate checks (Hamming distance ≤5) work. Cross-document inconsistencies are stubbed. The score is not a probability and may be unavailable if the preinstalled model dependencies are missing.
+- **RAG:** pending; policy wording retrieval and coverage remain stubbed and are not claimed as functional.
 - **Assistant:** stub; does not answer from a fabricated knowledge base.
 
 ## Tests and real model check

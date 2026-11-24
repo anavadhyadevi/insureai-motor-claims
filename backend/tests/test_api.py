@@ -49,7 +49,7 @@ def test_auth_policy_claim_ownership(client):
     assert client.get("/api/claims", headers=headers(other_token)).json() == []
 
 
-def test_compatibility_response_formats(client, monkeypatch):
+def test_compatibility_response_formats(client, db_session, monkeypatch):
     import backend.main as main
     monkeypatch.setattr(main, "analyse", lambda _image: {
         "image": {"width": 16, "height": 16},
@@ -66,7 +66,14 @@ def test_compatibility_response_formats(client, monkeypatch):
     assert response.json()["findings"][0]["damage_status"] == "confirmed"
     rag = client.post("/api/rag/ask", json={"question": "Is policy coverage connected?"}).json()
     assert set(rag) >= {"answer", "sources"}
-    fraud = client.post("/api/fraud/score", json={"Make": "Honda"}).json()
+    assert client.post("/api/fraud/score", json={"Make": "Honda"}).status_code == 401
+    token = register(client, "compat@example.com")
+    db_session.scalar(select(User).where(User.email == "compat@example.com")).role = "investigator"
+    db_session.commit()
+    token = client.post("/api/auth/login", json={"email": "compat@example.com", "password": "safe-password-123"}).json()["access_token"]
+    fraud_response = client.post("/api/fraud/score", headers=headers(token), json={"Make": "Honda"})
+    assert fraud_response.status_code == 200
+    fraud = fraud_response.json()
     assert fraud["score"] is None and fraud["available"] is False
 
 
@@ -84,6 +91,9 @@ def test_photo_upload_persists_authoritative_findings(client, db_session, monkey
     response = client.post(f"/api/claims/{c['claim_id']}/photos", headers=headers(token),
                            files={"file": ("photo.jpg", img.getvalue(), "image/jpeg")})
     assert response.status_code == 201, response.text
+    assert response.json()["extraction_note"] == "Document received."
+    assert "confidence" not in response.json()["findings"][0]
+    assert "damage_confidence" not in response.json()["findings"][0]
     finding = db_session.scalar(select(DamageFinding))
     doc = db_session.scalar(select(ClaimDocument))
     assert doc.image_hash and finding.damage_status == "possible" and finding.needs_review is True

@@ -16,7 +16,6 @@ const FALLBACK_RESULT = {
   severity: '—',
   severityColor: Colors.textLight,
   estimatedRepair: 'Not estimated',
-  confidence: 0,
   partsAffected: [],
   recommendation: 'The backend could not complete this analysis. Please try again.',
   depreciationNote: 'The vision model does not estimate repair costs.',
@@ -33,13 +32,12 @@ function mapApiResult(api) {
     severity,
     severityColor: SEVERITY_COLORS[severity] || Colors.warning,
     estimatedRepair: 'Not estimated',
-    confidence: Math.round((topDamage?.confidence || 0) * 100),
     partsAffected: findings.map(f => ({
       name: f.part || 'Unknown part',
       damage: f.damage || 'Unknown damage',
       severity: f.severity ? f.severity[0].toUpperCase() + f.severity.slice(1) : '—',
-      confidence: Math.round((f.confidence || 0) * 100),
       damageStatus: f.damage_status,
+      needsReview: f.needs_review,
       icon: 'car',
     })),
     recommendation: api.note || 'AI findings are advisory and require human review.',
@@ -84,6 +82,12 @@ function SeverityBadge({ severity, color }) {
   );
 }
 
+function findingStatus(part) {
+  return part.damageStatus === 'confirmed' && part.needsReview === false
+    ? 'Detected'
+    : 'Needs a second look';
+}
+
 export default function DamageResultScreen({ route, navigation }) {
   const { t } = useI18n();
   const { colors } = useTheme();
@@ -125,10 +129,6 @@ export default function DamageResultScreen({ route, navigation }) {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.imageCard, { backgroundColor: colors.card }]}>
           <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
-          <View style={styles.confidenceBadge}>
-            <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-            <Text style={styles.confidenceText}>{result.confidence}% {t('confidence')}</Text>
-          </View>
         </View>
 
         {apiError && (
@@ -168,9 +168,9 @@ export default function DamageResultScreen({ route, navigation }) {
               </View>
               <View style={styles.partDetails}>
                 <Text style={[styles.partName, { color: colors.text }]}>{part.name}</Text>
-                <Text style={[styles.partMeta, { color: colors.textSecondary }]}>{part.damage} · {part.confidence}%</Text>
-                <Text style={[styles.partMeta, { color: part.damageStatus === 'confirmed' ? Colors.success : Colors.warning }]}>
-                  {part.damageStatus === 'confirmed' ? 'Confirmed' : part.damageStatus === 'possible' ? 'Possible (sent for review)' : 'Unknown (needs review)'}
+                <Text style={[styles.partMeta, { color: colors.textSecondary }]}>{part.damage}</Text>
+                <Text style={[styles.partMeta, { color: part.damageStatus === 'confirmed' && part.needsReview === false ? Colors.success : Colors.warning }]}>
+                  {findingStatus(part)}
                 </Text>
               </View>
               <SeverityBadge
@@ -236,13 +236,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, overflow: 'hidden', marginBottom: Spacing.base, ...Shadow.md,
   },
   image: { width: '100%', height: 220 },
-  confidenceBadge: {
-    position: 'absolute', bottom: Spacing.sm, right: Spacing.sm,
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: Radius.full,
-    paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
-  },
-  confidenceText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.success },
   reportCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.md, ...Shadow.sm,

@@ -38,6 +38,7 @@ import RateAppScreen from '../screens/RateAppScreen';
 import ComparePoliciesScreen from '../screens/ComparePoliciesScreen';
 import AddPolicyScreen from '../screens/AddPolicyScreen';
 import ClaimDetailsScreen from '../screens/ClaimDetailsScreen';
+import MyClaimsScreen from '../screens/MyClaimsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -54,6 +55,7 @@ function HomeStackScreen() {
       <HomeStack.Screen name="MyVehicles" component={MyVehiclesScreen} />
       <HomeStack.Screen name="FileClaimHome" component={FileClaimScreen} />
       <HomeStack.Screen name="AddPolicy" component={AddPolicyScreen} />
+      <HomeStack.Screen name="MyClaims" component={MyClaimsScreen} />
       <HomeStack.Screen name="ClaimDetails" component={ClaimDetailsScreen} />
       <HomeStack.Screen name="AddVehicle" component={RegisterVehicleScreen} />
       <HomeStack.Screen name="ChoosePolicy" component={ChoosePolicyScreen} />

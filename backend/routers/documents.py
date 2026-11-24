@@ -14,6 +14,7 @@ from backend.security import current_user, owned_claim
 from backend.services.extraction import extract_fields
 from backend.services.storage import ALLOWED_TYPES, resolve_private_path, save_upload
 from backend.services.vision import analyse
+from backend.services.privacy import claimant_findings
 
 router = APIRouter(prefix="/api/claims", tags=["documents"])
 
@@ -44,9 +45,13 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
                                  damage_status=finding["damage_status"], part_confidence=finding.get("part_confidence"),
                                  needs_review=bool(finding["needs_review"]), note=finding.get("note"), box=finding["box"]))
     db.commit(); db.refresh(document)
+    response_findings = result.get("findings", []) if doc_type == "photo" else []
+    extraction_note = extraction["note"]
+    if user.role == "claimant":
+        response_findings = claimant_findings(response_findings)
+        extraction_note = "Document received."
     return {"document_id": document.document_id, "claim_id": claim_id, "doc_type": doc_type,
-            "image_hash": digest, "extraction_note": extraction["note"],
-            "findings": result.get("findings", []) if doc_type == "photo" else []}
+            "image_hash": digest, "extraction_note": extraction_note, "findings": response_findings}
 
 
 @router.post("/{claim_id}/documents", status_code=201)

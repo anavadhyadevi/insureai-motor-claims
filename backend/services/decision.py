@@ -1,14 +1,24 @@
 from backend.config import settings
+from backend.services.fraud import risk_level
 
 REQUIRED = {"claim_form", "fir", "rc", "repair_estimate", "photo"}
 
 
 def recommend(claim, docs, findings, fraud, coverage, inconsistencies=None):
     evidence = []
-    if fraud and (fraud.duplicate_flag or (fraud.fraud_score is not None and fraud.fraud_score >= settings.fraud_score_cutoff)):
-        evidence.append({"reason": "Possible duplicate or elevated risk requires a human review.",
-                         "points_to": {"duplicate_flag": fraud.duplicate_flag, "fraud_score": fraud.fraud_score}})
-        return {"route": "human_review", "reasoning": evidence[0]["reason"], "evidence": evidence, "confidence": 0.9}
+    level = risk_level(fraud.fraud_score) if fraud else None
+    if fraud and fraud.duplicate_flag:
+        evidence.append({"reason": "The duplicate check found a match requiring investigator review.",
+                         "points_to": {"duplicate_flag": True, "duplicate_of": getattr(fraud, "duplicate_of", None)}})
+        return {"route": "human_review", "reasoning": "A claim check requires investigator review.",
+                "evidence": evidence, "confidence": 0.9}
+    if level in {"Medium", "High"}:
+        evidence.append({"reason": "The claim requires investigator review based on the advisory model assessment.",
+                         "points_to": {"fraud_score": fraud.fraud_score, "risk_level": level,
+                                       "score_percent": fraud.fraud_score * 100,
+                                       "priority": level == "High"}})
+        return {"route": "human_review", "reasoning": "This claim requires investigator review.",
+                "evidence": evidence, "confidence": 0.9}
     present = {d.doc_type for d in docs}
     missing = sorted(REQUIRED - present)
     if missing:

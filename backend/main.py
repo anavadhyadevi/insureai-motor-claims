@@ -1,6 +1,8 @@
 """InsureAI API entry point. Run with `uvicorn backend.main:app --reload`."""
 import io
+import sys
 from datetime import date
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,15 +10,21 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+# The saved pickle references fraud_scoring.FraudScorer by module name.
+FRAUD_MODEL_DIR = Path(__file__).resolve().parents[1] / "ml" / "03_fraud_model"
+if str(FRAUD_MODEL_DIR) not in sys.path:
+    sys.path.insert(0, str(FRAUD_MODEL_DIR))
+
 from backend.config import settings
 from backend.database import Base, engine, get_db
 from backend import models  # noqa: F401
 from backend.models import AuditLog, Claim, Policy, User
 from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review
 from backend.schemas import AskInput
-from backend.security import current_user
+from backend.security import current_user, require_roles
 from backend.services import rag
 from backend.services.vision import analyse
+from backend.services.fraud import MODEL_PATH
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="InsureAI Motor Claims API", version="1.0.0")
@@ -33,8 +41,7 @@ def health():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
     return {"status": "ok", "vision_loaded": (root / "ml/models/cardd_best.pt").exists() and
-            (root / "ml/models/parts_best.pt").exists(), "fraud_loaded": False,
-            "fraud_note": "Fraud scoring model is not connected."}
+            (root / "ml/models/parts_best.pt").exists(), "fraud_artifact_available": MODEL_PATH.is_file()}
 
 
 @app.post("/api/vision/analyse")
@@ -56,10 +63,24 @@ async def compatibility_vision(file: UploadFile = File(...)):
 
 
 @app.post("/api/fraud/score")
-def compatibility_fraud_score(_payload: dict):
-    # Preserve the mobile response keys without inventing a score.
-    return {"score": None, "flagged": False, "risk_factors": [],
-            "available": False, "note": "Fraud scoring model is not connected."}
+def compatibility_fraud_score(payload: dict, _user: User = Depends(require_roles("investigator", "admin")),
+                              db: Session = Depends(get_db)):
+    """Protected legacy adapter: reads a previously scored claim by claim_id."""
+    claim_id = payload.get("claim_id")
+    if not claim_id:
+        return {"score": None, "flagged": False, "risk_factors": [], "available": False,
+                "note": "Supply claim_id to read a claim assessment."}
+    from backend.models import FraudResult
+    from backend.services.fraud import risk_level
+    result = db.scalar(select(FraudResult).where(FraudResult.claim_id == int(claim_id))
+                       .order_by(FraudResult.checked_at.desc()))
+    if result is None:
+        raise HTTPException(404, "No fraud assessment is available for this claim")
+    level = risk_level(result.fraud_score)
+    return {"score": result.fraud_score, "score_percent": result.fraud_score * 100 if result.fraud_score is not None else None,
+            "risk_level": level, "flagged": level in {"Medium", "High"},
+            "duplicate_flag": result.duplicate_flag, "risk_factors": [],
+            "available": result.fraud_score is not None, "note": result.model_version}
 
 
 @app.post("/api/rag/ask")

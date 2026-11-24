@@ -43,11 +43,13 @@ export default function HomeScreen({ navigation }) {
     { label: t('aiAssistant'), icon: 'chatbubbles-outline', color: Colors.secondary, onPress: () => navigation.navigate('AI Chat') },
     { label: t('fileAClaim'), icon: 'document-text-outline', color: Colors.accent, onPress: () => navigation.navigate('FileClaimHome') },
     { label: t('claimGuide'), icon: 'list-outline', color: Colors.info, onPress: () => navigation.navigate('Claims') },
+    { label: 'My Claims', icon: 'folder-open-outline', color: Colors.success, onPress: () => navigation.navigate('MyClaims') },
   ] : [
     { label: t('registerVehicle'), icon: 'car-outline', color: Colors.success, onPress: () => navigation.navigate('AddVehicle') },
     { label: t('helpMeChoose'), icon: 'bulb-outline', color: '#F59E0B', onPress: () => navigation.navigate('PolicyAdvisor') },
     { label: t('aiAssistant'), icon: 'chatbubbles-outline', color: Colors.secondary, onPress: () => navigation.navigate('AI Chat') },
     { label: t('claimGuide'), icon: 'list-outline', color: Colors.info, onPress: () => navigation.navigate('Claims') },
+    { label: 'My Claims', icon: 'folder-open-outline', color: Colors.success, onPress: () => navigation.navigate('MyClaims') },
   ];
 
   const unreadCount = notifications.filter(n => !n.read).length;
