@@ -9,6 +9,7 @@ import {
   StatusBar,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,37 +17,9 @@ import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
-import { mockAccounts } from '../data/mockData';
 
-export default function RegisterScreen({ navigation }) {
-  const { login } = useAuth();
-  const { isDark, colors } = useTheme();
-  const { t } = useI18n();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [agreed, setAgreed] = useState(false);
-
-  const handleRegister = () => {
-    const newId = String(Date.now());
-    mockAccounts.push({
-      id: newId,
-      name: fullName || 'New User',
-      email: email || 'user@demo.com',
-      password: password || 'demo123',
-      phone: phone || '+91 00000 00000',
-      memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      vehicleIds: [],
-      tag: 'New user - no vehicles registered',
-    });
-    login(newId);
-    navigation.replace('RegisterVehicle', { fromOnboarding: true });
-  };
-
-  const InputField = ({ icon, label, value, onChangeText, placeholder, keyboardType, secureTextEntry, showToggle }) => (
+function InputField({ icon, label, value, onChangeText, placeholder, keyboardType, secureTextEntry, showToggle, showPassword, onTogglePassword, colors }) {
+  return (
     <View style={styles.inputGroup}>
       <Text style={[styles.inputLabel, { color: colors.text }]}>{label}</Text>
       <View style={[styles.inputContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -62,13 +35,46 @@ export default function RegisterScreen({ navigation }) {
           autoCapitalize={keyboardType === 'email-address' ? 'none' : 'words'}
         />
         {showToggle && (
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeBtn}>
+          <TouchableOpacity onPress={onTogglePassword} style={styles.eyeBtn}>
             <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textLight} />
           </TouchableOpacity>
         )}
       </View>
     </View>
   );
+}
+
+export default function RegisterScreen({ navigation }) {
+  const { register: registerAccount } = useAuth();
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleRegister = async () => {
+    if (!fullName.trim() || !email.trim() || password.length < 8) {
+      Alert.alert('Check your details', 'Enter your name, a valid email, and a password with at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      Alert.alert('Passwords do not match', 'Re-enter the same password in both password fields.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await registerAccount(fullName, email, password);
+    } catch (error) {
+      Alert.alert('Unable to create account', error.message || 'Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -97,6 +103,7 @@ export default function RegisterScreen({ navigation }) {
             value={fullName}
             onChangeText={setFullName}
             placeholder="Enter your full name"
+            colors={colors}
           />
           <InputField
             icon="mail-outline"
@@ -105,6 +112,7 @@ export default function RegisterScreen({ navigation }) {
             onChangeText={setEmail}
             placeholder="Enter your email"
             keyboardType="email-address"
+            colors={colors}
           />
           <InputField
             icon="call-outline"
@@ -113,6 +121,7 @@ export default function RegisterScreen({ navigation }) {
             onChangeText={setPhone}
             placeholder="+91 98765 43210"
             keyboardType="phone-pad"
+            colors={colors}
           />
           <InputField
             icon="lock-closed-outline"
@@ -122,6 +131,9 @@ export default function RegisterScreen({ navigation }) {
             placeholder="Create a password"
             secureTextEntry
             showToggle
+            showPassword={showPassword}
+            onTogglePassword={() => setShowPassword(!showPassword)}
+            colors={colors}
           />
           <InputField
             icon="lock-closed-outline"
@@ -130,6 +142,8 @@ export default function RegisterScreen({ navigation }) {
             onChangeText={setConfirmPassword}
             placeholder="Confirm your password"
             secureTextEntry
+            showPassword={showPassword}
+            colors={colors}
           />
 
           <TouchableOpacity style={styles.termsRow} onPress={() => setAgreed(!agreed)}>
@@ -143,9 +157,9 @@ export default function RegisterScreen({ navigation }) {
             style={[styles.registerBtn, !agreed && styles.registerBtnDisabled]}
             activeOpacity={0.85}
             onPress={handleRegister}
-            disabled={!agreed}
+            disabled={!agreed || submitting}
           >
-            <Text style={styles.registerBtnText}>{t('createAccount')}</Text>
+            <Text style={styles.registerBtnText}>{submitting ? t('loading') : t('createAccount')}</Text>
           </TouchableOpacity>
 
           <View style={styles.loginRow}>

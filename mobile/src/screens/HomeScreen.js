@@ -7,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Fonts, Shadow } from '../theme/colors';
-import { notifications } from '../data/mockData';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -17,8 +16,8 @@ const PHONE_WIDTH = Math.min(width, 430);
 const CARD_WIDTH = PHONE_WIDTH - Spacing.base * 2;
 
 export default function HomeScreen({ navigation }) {
-  const { user, vehicles, policies } = useAuth();
-  const { isDark, colors } = useTheme();
+  const { user, vehicles, policies, notifications } = useAuth();
+  const { colors } = useTheme();
   const { t } = useI18n();
   const currentUser = user || { name: 'User' };
   const [activeVehicle, setActiveVehicle] = useState(0);
@@ -44,11 +43,13 @@ export default function HomeScreen({ navigation }) {
     { label: t('aiAssistant'), icon: 'chatbubbles-outline', color: Colors.secondary, onPress: () => navigation.navigate('AI Chat') },
     { label: t('fileAClaim'), icon: 'document-text-outline', color: Colors.accent, onPress: () => navigation.navigate('FileClaimHome') },
     { label: t('claimGuide'), icon: 'list-outline', color: Colors.info, onPress: () => navigation.navigate('Claims') },
+    { label: 'My Claims', icon: 'folder-open-outline', color: Colors.success, onPress: () => navigation.navigate('MyClaims') },
   ] : [
     { label: t('registerVehicle'), icon: 'car-outline', color: Colors.success, onPress: () => navigation.navigate('AddVehicle') },
     { label: t('helpMeChoose'), icon: 'bulb-outline', color: '#F59E0B', onPress: () => navigation.navigate('PolicyAdvisor') },
     { label: t('aiAssistant'), icon: 'chatbubbles-outline', color: Colors.secondary, onPress: () => navigation.navigate('AI Chat') },
     { label: t('claimGuide'), icon: 'list-outline', color: Colors.info, onPress: () => navigation.navigate('Claims') },
+    { label: 'My Claims', icon: 'folder-open-outline', color: Colors.success, onPress: () => navigation.navigate('MyClaims') },
   ];
 
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -196,7 +197,7 @@ export default function HomeScreen({ navigation }) {
                 </View>
                 <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                 <View style={styles.insuranceStat}>
-                  <Text style={styles.statValue}>{policy.ncb}%</Text>
+                  <Text style={styles.statValue}>{policy.ncb === null ? '—' : `${policy.ncb}%`}</Text>
                   <Text style={styles.statLabel}>NCB</Text>
                 </View>
                 <View style={[styles.statDivider, { backgroundColor: colors.border }]} />

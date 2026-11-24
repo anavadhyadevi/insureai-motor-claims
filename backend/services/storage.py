@@ -1,0 +1,30 @@
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import HTTPException, UploadFile
+
+from backend.config import settings
+
+ALLOWED_TYPES = {"claim_form", "fir", "rc", "repair_estimate", "invoice", "photo"}
+
+
+async def save_upload(claim_id: int, upload: UploadFile) -> Path:
+    settings.upload_dir.mkdir(parents=True, exist_ok=True)
+    safe_ext = Path(upload.filename or "upload.bin").suffix.lower()[:10]
+    target = settings.upload_dir / f"claim_{claim_id}_{uuid4().hex}{safe_ext}"
+    contents = await upload.read()
+    if not contents:
+        raise HTTPException(422, "Uploaded file is empty")
+    if len(contents) > 20 * 1024 * 1024:
+        raise HTTPException(413, "File exceeds 20 MB limit")
+    target.write_bytes(contents)
+    return target
+
+
+def resolve_private_path(value: str) -> Path:
+    path = Path(value).resolve()
+    if settings.upload_dir.resolve() not in path.parents:
+        raise HTTPException(404, "File not found")
+    if not path.is_file():
+        raise HTTPException(404, "File not found")
+    return path

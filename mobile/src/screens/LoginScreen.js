@@ -9,35 +9,29 @@ import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
-import { mockAccounts } from '../data/mockData';
 
 export default function LoginScreen({ navigation }) {
-  const { login, vehicles } = useAuth();
-  const { isDark, colors } = useTheme();
+  const { login } = useAuth();
+  const { colors } = useTheme();
   const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = () => {
-    const account = mockAccounts.find(
-      a => a.email.toLowerCase() === email.toLowerCase() && a.pin === password
-    );
-    if (!account) {
-      setError('Invalid email or password. Try a quick sign-in below.');
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
+      setError('Enter your email and password.');
       return;
     }
-    loginAndNavigate(account.id);
-  };
-
-  const loginAndNavigate = (accountId) => {
-    login(accountId);
-    const account = mockAccounts.find(a => a.id === accountId);
-    if (!account.vehicleIds.length) {
-      navigation.replace('RegisterVehicle', { fromOnboarding: true });
-    } else {
-      navigation.replace('Main');
+    setSubmitting(true);
+    try {
+      await login(email, password);
+    } catch (e) {
+      setError(e.message || 'Unable to sign in. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -68,41 +62,6 @@ export default function LoginScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Quick Sign-In */}
-          <Text style={[styles.quickLabel, { color: colors.textSecondary }]}>{t('quickSignIn')}</Text>
-          {mockAccounts.map(acc => (
-            <TouchableOpacity
-              key={acc.id}
-              style={[styles.quickCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}
-              activeOpacity={0.8}
-              onPress={() => loginAndNavigate(acc.id)}
-            >
-              <LinearGradient
-                colors={
-                  acc.vehicleIds.length === 0 ? ['#059669', '#10B981'] :
-                  acc.vehicleIds.length === 1 ? ['#D97706', '#F59E0B'] :
-                  ['#1B3A5C', '#2A5A8C']
-                }
-                style={styles.quickAvatar}
-              >
-                <Text style={styles.quickAvatarText}>
-                  {acc.name.split(' ').map(n => n[0]).join('')}
-                </Text>
-              </LinearGradient>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.quickName, { color: colors.text }]}>{acc.name}</Text>
-                <Text style={[styles.quickTag, { color: colors.textSecondary }]}>{acc.tag}</Text>
-              </View>
-              <Ionicons name="arrow-forward-circle" size={28} color={Colors.secondary} />
-            </TouchableOpacity>
-          ))}
-
-          <View style={styles.divider}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[styles.dividerText, { color: colors.textLight }]}>{t('orSignInManually')}</Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
           {error ? (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle" size={18} color={Colors.error} />
@@ -116,7 +75,7 @@ export default function LoginScreen({ navigation }) {
               <Ionicons name="mail-outline" size={20} color={colors.textLight} style={styles.inputIcon} />
               <TextInput
                 style={[styles.input, { color: colors.text }]}
-                placeholder="Enter email (e.g. sreya@demo.com)"
+                placeholder="Enter your email"
                 placeholderTextColor={colors.textLight}
                 value={email}
                 onChangeText={(t) => { setEmail(t); setError(''); }}
@@ -132,7 +91,7 @@ export default function LoginScreen({ navigation }) {
               <Ionicons name="lock-closed-outline" size={20} color={colors.textLight} style={styles.inputIcon} />
               <TextInput
                 style={[styles.input, { color: colors.text }]}
-                placeholder="Enter password (demo123)"
+                placeholder="Enter your password"
                 placeholderTextColor={colors.textLight}
                 value={password}
                 onChangeText={(t) => { setPassword(t); setError(''); }}
@@ -144,8 +103,8 @@ export default function LoginScreen({ navigation }) {
             </View>
           </View>
 
-          <TouchableOpacity style={styles.loginBtn} activeOpacity={0.85} onPress={handleLogin}>
-            <Text style={styles.loginBtnText}>{t('signIn')}</Text>
+          <TouchableOpacity style={styles.loginBtn} activeOpacity={0.85} onPress={handleLogin} disabled={submitting}>
+            <Text style={styles.loginBtnText}>{submitting ? t('loading') : t('signIn')}</Text>
           </TouchableOpacity>
 
           <View style={styles.registerRow}>

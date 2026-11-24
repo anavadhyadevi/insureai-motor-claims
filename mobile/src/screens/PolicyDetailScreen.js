@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
+  Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -66,7 +66,27 @@ export default function PolicyDetailScreen({ route, navigation }) {
   const policy = policies.find(p => p.id === policyId);
   if (!policy) return null;
 
-  const formatDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  const formatDate = (d) => {
+    if (!d) return null;
+    const date = new Date(d);
+    return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  const startDate = formatDate(policy.startDate);
+  const endDate = formatDate(policy.endDate);
+  const vehicleNumber = policy.vehicleNumber || policy.vehicleName;
+  const hasIdv = policy.idv !== null && policy.idv !== undefined && policy.idv !== '' && Number.isFinite(Number(policy.idv));
+  const hasDeductible = policy.deductible !== null && policy.deductible !== undefined && policy.deductible !== '' && Number.isFinite(Number(policy.deductible));
+  const hasNcb = policy.ncb !== null && policy.ncb !== undefined && policy.ncb !== '';
+  const hasPremium = policy.premium !== null && policy.premium !== undefined && policy.premium !== '';
+  const coverages = Array.isArray(policy.coverages) ? policy.coverages : [];
+  const addOns = Array.isArray(policy.addOns) ? policy.addOns : [];
+  const keyDetails = [
+    ...(hasIdv ? [{ label: 'Sum insured (IDV)', value: `₹${Number(policy.idv).toLocaleString('en-IN')}`, icon: 'shield-outline' }] : []),
+    ...(hasDeductible ? [{ label: 'Deductible', value: `₹${Number(policy.deductible).toLocaleString('en-IN')}`, icon: 'wallet-outline' }] : []),
+    ...(hasNcb ? [{ label: t('ncbLabel'), value: `${policy.ncb}%`, icon: 'trending-up-outline' }] : []),
+    ...(hasPremium ? [{ label: t('premiumLabel'), value: `₹${Number(policy.premium).toLocaleString('en-IN')}`, icon: 'wallet-outline' }] : []),
+    ...(policy.type ? [{ label: t('typeLabel'), value: policy.type, icon: 'layers-outline' }] : []),
+  ];
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -87,9 +107,9 @@ export default function PolicyDetailScreen({ route, navigation }) {
             <View style={styles.detailHeroContent}>
               <Text style={styles.detailInsurer}>{policy.insurer}</Text>
               <Text style={styles.detailPolicyNum}>{policy.policyNumber}</Text>
-              <View style={[styles.statusBadge, { backgroundColor: 'rgba(16,185,129,0.2)', alignSelf: 'flex-start', marginTop: Spacing.sm }]}>
-                <View style={[styles.statusDot, { backgroundColor: '#10B981' }]} />
-                <Text style={{ color: '#10B981', fontSize: FontSize.xs, fontWeight: '600' }}>Active</Text>
+              <View style={[styles.statusBadge, { backgroundColor: policy.status === 'active' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)', alignSelf: 'flex-start', marginTop: Spacing.sm }]}>
+                <View style={[styles.statusDot, { backgroundColor: policy.status === 'active' ? Colors.success : Colors.error }]} />
+                <Text style={{ color: policy.status === 'active' ? Colors.success : Colors.error, fontSize: FontSize.xs, fontWeight: '600' }}>{policy.status === 'active' ? 'Active' : 'Expired'}</Text>
               </View>
             </View>
           </SafeAreaView>
@@ -97,49 +117,45 @@ export default function PolicyDetailScreen({ route, navigation }) {
 
         <View style={styles.detailBody}>
           {/* Vehicle */}
-          <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {vehicleNumber ? <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.infoCardHeader}>
               <Ionicons name="car-sport-outline" size={20} color={Colors.primary} />
-              <Text style={[styles.infoCardTitle, { color: colors.textSecondary }]}>{t('vehicleLabel')}</Text>
+              <Text style={[styles.infoCardTitle, { color: colors.textSecondary }]}>Vehicle number</Text>
             </View>
-            <Text style={[styles.infoCardValue, { color: colors.text }]}>{policy.vehicleName}</Text>
-          </View>
+            <Text style={[styles.infoCardValue, { color: colors.text }]}>{vehicleNumber}</Text>
+          </View> : null}
 
           {/* Key Info Grid */}
-          <View style={styles.keyInfoGrid}>
-            {[
-              { label: t('idvLabel'), value: `₹${(policy.idv / 1000).toFixed(0)}K`, icon: 'shield-outline' },
-              { label: t('ncbLabel'), value: `${policy.ncb}%`, icon: 'trending-up-outline' },
-              { label: t('premiumLabel'), value: `₹${policy.premium.toLocaleString()}`, icon: 'wallet-outline' },
-              { label: t('typeLabel'), value: policy.type, icon: 'layers-outline' },
-            ].map((item, i) => (
+          {keyDetails.length ? <View style={styles.keyInfoGrid}>
+            {keyDetails.map((item, i) => (
               <View key={i} style={[styles.keyInfoItem, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Ionicons name={item.icon} size={22} color={Colors.secondary} />
                 <Text style={[styles.keyInfoValue, { color: colors.text }]}>{item.value}</Text>
                 <Text style={[styles.keyInfoLabel, { color: colors.textSecondary }]}>{item.label}</Text>
               </View>
             ))}
-          </View>
+          </View> : null}
 
           {/* Dates */}
-          <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {startDate || endDate ? <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.dateRow}>
-              <View>
+              {startDate ? <View>
                 <Text style={[styles.dateLabel, { color: colors.textLight }]}>{t('startDate')}</Text>
-                <Text style={[styles.dateValue, { color: colors.text }]}>{formatDate(policy.startDate)}</Text>
-              </View>
-              <Ionicons name="arrow-forward" size={20} color={colors.textLight} />
-              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.dateValue, { color: colors.text }]}>{startDate}</Text>
+              </View> : null}
+              {startDate && endDate ? <Ionicons name="arrow-forward" size={20} color={colors.textLight} /> : null}
+              {endDate ? <View style={{ alignItems: 'flex-end' }}>
                 <Text style={[styles.dateLabel, { color: colors.textLight }]}>{t('endDate')}</Text>
-                <Text style={[styles.dateValue, { color: colors.text }]}>{formatDate(policy.endDate)}</Text>
-              </View>
+                <Text style={[styles.dateValue, { color: colors.text }]}>{endDate}</Text>
+              </View> : null}
             </View>
-          </View>
+          </View> : null}
 
           {/* Coverages */}
-          <Text style={[styles.sectionLabel, { color: colors.text }]}>{t('coverages')}</Text>
-          <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {policy.coverages.map((c, i) => (
+          {coverages.length ? <>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>{t('coverages')}</Text>
+            <View style={[styles.infoCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {coverages.map((c, i) => (
               <View key={i} style={[styles.coverageRow, i < policy.coverages.length - 1 && [styles.coverageBorder, { borderBottomColor: colors.border }]]}>
                 <View style={styles.coverageLeft}>
                   <Ionicons name={c.covered ? 'checkmark-circle' : 'close-circle'} size={20} color={c.covered ? Colors.success : Colors.error} />
@@ -148,26 +164,29 @@ export default function PolicyDetailScreen({ route, navigation }) {
                 <Text style={[styles.coverageLimit, { color: colors.textSecondary }]}>{c.limit}</Text>
               </View>
             ))}
-          </View>
+            </View>
+          </> : null}
 
           {/* Add-Ons */}
-          <Text style={[styles.sectionLabel, { color: colors.text }]}>{t('addOnsLabel')}</Text>
-          <View style={styles.addOnsWrap}>
-            {policy.addOns.map((a, i) => (
+          {addOns.length ? <>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>{t('addOnsLabel')}</Text>
+            <View style={styles.addOnsWrap}>
+            {addOns.map((a, i) => (
               <View key={i} style={styles.addOnChip}>
                 <Ionicons name="checkmark" size={14} color={Colors.secondary} />
                 <Text style={styles.addOnChipText}>{a}</Text>
               </View>
             ))}
-          </View>
+            </View>
+          </> : null}
 
           {/* Actions */}
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={[styles.actionBtn, styles.actionOutline]} activeOpacity={0.85}>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionOutline]} activeOpacity={0.85} onPress={() => Alert.alert('Coming soon')}>
               <Ionicons name="download-outline" size={20} color={Colors.primary} />
               <Text style={styles.actionOutlineText}>{t('downloadPolicy')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.actionBtn, styles.actionFilled]} activeOpacity={0.85}>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionFilled]} activeOpacity={0.85} onPress={() => Alert.alert('Coming soon')}>
               <Ionicons name="refresh-outline" size={20} color={Colors.white} />
               <Text style={styles.actionFilledText}>{t('renewPolicy')}</Text>
             </TouchableOpacity>

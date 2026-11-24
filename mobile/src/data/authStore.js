@@ -1,70 +1,184 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { mockAccounts, vehicles as allVehicles, policies as allPolicies } from './mockData';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import * as SecureStore from 'expo-secure-store';
+import {
+  configureApiAuth, getMe, listClaims, listPolicies, login as apiLogin,
+  listNotifications, register as apiRegister,
+} from './apiClient';
 
+const TOKEN_KEY = 'insureai_access_token';
 const AuthContext = createContext(null);
 
+function normalizePolicy(policy) {
+  return {
+    ...policy,
+    id: String(policy.policy_id),
+    policyId: policy.policy_id,
+    vehicleId: String(policy.policy_id),
+    policyNumber: policy.policy_number,
+    vehicleName: policy.vehicle_number,
+    vehicleNumber: policy.vehicle_number,
+    type: 'Motor',
+    startDate: policy.valid_from,
+    endDate: policy.valid_to,
+    idv: policy.sum_insured,
+    premium: null,
+    ncb: null,
+    status: new Date(`${policy.valid_to}T23:59:59`) >= new Date() ? 'active' : 'expired',
+    addOns: [],
+    coverages: [],
+  };
+}
+
+function normalizeUser(user) {
+  return {
+    ...user,
+    id: user.user_id,
+    memberSince: user.created_at
+      ? new Date(user.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+      : '—',
+  };
+}
+
 export function AuthProvider({ children }) {
-  const [currentUserId, setCurrentUserId] = useState(null);
-  const [vehicles, setVehicles] = useState(allVehicles);
-  const [policies, setPolicies] = useState(allPolicies);
+  const [token, setToken] = useState(null);
+  const [user, setUser] = useState(null);
+  const [policies, setPolicies] = useState([]);
+  const [claims, setClaims] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [localVehicles, setLocalVehicles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [mustLogin, setMustLogin] = useState(false);
+  const tokenRef = useRef(null);
 
-  const user = currentUserId
-    ? mockAccounts.find(a => a.id === currentUserId) || null
-    : null;
-
-  const userVehicles = user
-    ? vehicles.filter(v => user.vehicleIds.includes(v.id))
-    : [];
-
-  const userPolicies = userVehicles
-    .map(v => policies.find(p => p.vehicleId === v.id))
-    .filter(Boolean);
-
-  const login = useCallback((accountId) => {
-    setCurrentUserId(accountId);
+  const refreshNotifications = useCallback(async () => {
+    const rows = await listNotifications();
+    setNotifications(rows.map((item) => ({
+      ...item,
+      id: item.notification_id,
+      title: 'Claim update',
+      date: item.created_at,
+      read: item.is_read,
+      type: 'info',
+    })));
   }, []);
 
-  const logout = useCallback(() => {
-    setCurrentUserId(null);
+  const applySession = useCallback(async (result) => {
+    await SecureStore.setItemAsync(TOKEN_KEY, result.access_token);
+    tokenRef.current = result.access_token;
+    setToken(result.access_token);
+    setUser(normalizeUser(result.user));
+    setMustLogin(false);
+    const rows = await listPolicies();
+    setPolicies(rows.map(normalizePolicy));
+    setClaims(await listClaims());
+    await refreshNotifications();
+  }, [refreshNotifications]);
+
+  const clearSession = useCallback(async (showLogin = false) => {
+    tokenRef.current = null;
+    setToken(null);
+    setUser(null);
+    setPolicies([]);
+    setClaims([]);
+    setNotifications([]);
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    setMustLogin(showLogin);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => clearSession(true), [clearSession]);
+
+  useEffect(() => {
+    configureApiAuth({
+      getToken: async () => tokenRef.current || SecureStore.getItemAsync(TOKEN_KEY),
+      onUnauthorized: handleUnauthorized,
+    });
+  }, [handleUnauthorized]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const stored = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (!stored) return;
+        tokenRef.current = stored;
+        setToken(stored);
+        const profile = await getMe();
+        const rows = await listPolicies();
+        const claimRows = await listClaims();
+        const notificationRows = await listNotifications();
+        if (active) {
+          setUser(normalizeUser(profile));
+          setPolicies(rows.map(normalizePolicy));
+          setClaims(claimRows);
+          setNotifications(notificationRows.map((item) => ({
+            ...item, id: item.notification_id, title: 'Claim update',
+            date: item.created_at, read: item.is_read, type: 'info',
+          })));
+        }
+      } catch {
+        if (active) await clearSession(false);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [clearSession]);
+
+  const login = useCallback(async (email, password) => {
+    await applySession(await apiLogin({ email: email.trim(), password }));
+  }, [applySession]);
+
+  const register = useCallback(async (name, email, password) => {
+    await applySession(await apiRegister({ name: name.trim(), email: email.trim(), password }));
+  }, [applySession]);
+
+  const logout = useCallback(() => clearSession(false), [clearSession]);
+
+  const refreshPolicies = useCallback(async () => {
+    const rows = await listPolicies();
+    setPolicies(rows.map(normalizePolicy));
+    return rows.map(normalizePolicy);
+  }, []);
+
+  const refreshClaims = useCallback(async () => {
+    const rows = await listClaims();
+    setClaims(rows);
+    return rows;
+  }, []);
+
+  const markNotificationReadLocal = useCallback((id) => {
+    setNotifications((items) => items.map((item) => item.id === id ? { ...item, read: true } : item));
   }, []);
 
   const addVehicle = useCallback((vehicleData) => {
-    const newId = String(Date.now());
-    const newVehicle = { id: newId, ...vehicleData, policyId: null };
-    setVehicles(prev => [...prev, newVehicle]);
-    const account = mockAccounts.find(a => a.id === currentUserId);
-    if (account) account.vehicleIds.push(newId);
-    return newId;
-  }, [currentUserId]);
-
-  const addPolicy = useCallback((vehicleId, policyData) => {
-    const newId = String(Date.now());
-    const newPolicy = { id: newId, vehicleId, ...policyData };
-    setPolicies(prev => [...prev, newPolicy]);
-    setVehicles(prev =>
-      prev.map(v => v.id === vehicleId ? { ...v, policyId: newId } : v)
-    );
-    return newId;
+    const id = String(Date.now());
+    setLocalVehicles((current) => [...current, { id, ...vehicleData, policyId: null }]);
+    return id;
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        vehicles: userVehicles,
-        policies: userPolicies,
-        allVehicles: vehicles,
-        allPolicies: policies,
-        login,
-        logout,
-        addVehicle,
-        addPolicy,
-        isLoggedIn: !!currentUserId,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  const vehicles = useMemo(() => [
+    ...policies.map((policy) => ({
+      id: String(policy.policy_id),
+      nickname: policy.vehicle_number,
+      manufacturer: '',
+      model: '',
+      year: null,
+      regNumber: policy.vehicle_number,
+      color: null,
+      fuelType: null,
+      policyId: String(policy.policy_id),
+    })),
+    ...localVehicles,
+  ], [policies, localVehicles]);
+
+  const value = useMemo(() => ({
+    user, vehicles, policies, claims, notifications, setNotifications, refreshNotifications, markNotificationReadLocal,
+    login, register, logout, addVehicle, refreshPolicies, refreshClaims,
+    isLoggedIn: !!token && !!user, token, loading, mustLogin,
+  }), [user, vehicles, policies, claims, notifications, login, register, logout, addVehicle,
+    refreshPolicies, refreshClaims, refreshNotifications, markNotificationReadLocal, token, loading, mustLogin]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

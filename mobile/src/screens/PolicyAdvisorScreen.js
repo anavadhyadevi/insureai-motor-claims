@@ -52,10 +52,14 @@ const STEPS = [
   },
 ];
 
+function getPolicyType({ priority }) {
+  return priority === 'budget' ? 'Third-Party Only' : 'Comprehensive';
+}
+
 function getRecommendation(answers) {
   const { vehicleAge, usage, parking, priority } = answers;
 
-  let policyType = 'Comprehensive';
+  const policyType = getPolicyType(answers);
   let policyReason = '';
   const addOns = [];
   const addOnReasons = {};
@@ -64,17 +68,14 @@ function getRecommendation(answers) {
 
   // Policy type
   if (priority === 'budget' && vehicleAge === '5+') {
-    policyType = 'Third-Party Only';
     policyReason = 'Your vehicle is older and you prefer to keep costs low. Third-party covers your legal liability.';
     estimateLow = 2000;
     estimateHigh = 2500;
   } else if (priority === 'budget') {
-    policyType = 'Third-Party Only';
     policyReason = 'Third-party insurance meets the legal requirement at the lowest cost.';
     estimateLow = 2000;
     estimateHigh = 3000;
   } else {
-    policyType = 'Comprehensive';
     policyReason = 'Comprehensive covers both own damage and third-party liability, giving you complete protection.';
     estimateLow = 6000;
     estimateHigh = 12000;
@@ -119,7 +120,23 @@ function getRecommendation(answers) {
     }
   }
 
-  return { policyType, policyReason, addOns, addOnReasons, estimateLow, estimateHigh };
+  // Re-run the policy selection rule for each valid one-answer change to find
+  // an actual counterfactual, rather than describing a hypothetical score.
+  const counterfactual = STEPS.flatMap((step) => step.options
+    .filter((option) => option.value !== answers[step.key])
+    .map((option) => ({
+      question: step.question.replace('?', ''),
+      answer: option.label,
+      changedPolicy: getPolicyType({ ...answers, [step.key]: option.value }),
+    })))
+    .find((candidate) => candidate.changedPolicy !== policyType);
+  const priorityLabel = STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label;
+  const otherPolicy = policyType === 'Third-Party Only' ? 'Comprehensive' : 'Third-Party Only';
+  return {
+    policyType, policyReason, addOns, addOnReasons, estimateLow, estimateHigh,
+    policyExplanation: `You chose ${priorityLabel}, so this rule selects ${policyType}; ${otherPolicy} was not chosen for that priority.`,
+    counterfactual,
+  };
 }
 
 export default function PolicyAdvisorScreen({ navigation }) {
@@ -174,7 +191,12 @@ export default function PolicyAdvisorScreen({ navigation }) {
                 <Text style={styles.resultBadgeText}>{t('yourRecommendation')}</Text>
               </View>
               <Text style={styles.resultPolicyType}>{rec.policyType}</Text>
-              <Text style={styles.resultReason}>{rec.policyReason}</Text>
+              <View style={[styles.addOnCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight, marginTop: Spacing.md }]}>
+                <Text style={[styles.addOnName, { color: colors.text, marginBottom: Spacing.sm }]}>Why this fits you</Text>
+                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginBottom: Spacing.xs }]}>{rec.policyExplanation}</Text>
+                {rec.counterfactual && <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>What would change this: {rec.counterfactual.changedPolicy} would be chosen if your priority were {rec.counterfactual.answer}.</Text>}
+                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Your answers about vehicle use and parking affected suggested add-ons only, not the policy type.</Text>
+              </View>
               <View style={styles.estimateRow}>
                 <Text style={styles.estimateLabel}>{t('estimatedPremium')}</Text>
                 <Text style={styles.estimateValue}>
@@ -218,7 +240,7 @@ export default function PolicyAdvisorScreen({ navigation }) {
               <TouchableOpacity
                 style={[styles.resultBtn, { backgroundColor: Colors.secondary }]}
                 activeOpacity={0.85}
-                onPress={() => navigation.navigate('ChoosePolicy')}
+                onPress={() => navigation.navigate('Home', { screen: 'ChoosePolicy' })}
               >
                 <Text style={styles.resultBtnText}>Choose This Policy</Text>
                 <Ionicons name="arrow-forward" size={18} color={Colors.white} />

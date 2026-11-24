@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
 } from 'react-native';
@@ -10,11 +10,18 @@ import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
-export default function PoliciesScreen({ navigation }) {
+export default function PoliciesScreen({ navigation, route }) {
   const { policies } = useAuth();
   const { isDark, colors } = useTheme();
   const { t } = useI18n();
   const [tab, setTab] = useState('my');
+
+  useEffect(() => {
+    if (route.params?.showMyPolicies) {
+      setTab('my');
+      navigation.setParams({ showMyPolicies: false });
+    }
+  }, [route.params?.showMyPolicies, navigation]);
 
   const formatDate = (d) => {
     const date = new Date(d);
@@ -91,7 +98,7 @@ export default function PoliciesScreen({ navigation }) {
                   </View>
                   <View style={{ alignItems: 'center' }}>
                     <Text style={[styles.policyLabel, { color: colors.textLight }]}>{t('premium')}</Text>
-                    <Text style={[styles.policyValue, { color: colors.text }]}>{'₹'}{p.premium.toLocaleString()}</Text>
+                    <Text style={[styles.policyValue, { color: colors.text }]}>{p.premium === null ? '—' : `₹${p.premium.toLocaleString()}`}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={[styles.policyLabel, { color: colors.textLight }]}>IDV</Text>

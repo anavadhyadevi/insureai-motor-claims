@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
@@ -75,7 +74,7 @@ const addOns = [
 
 export default function ChoosePolicyScreen({ navigation, route }) {
   const { isDark, colors } = useTheme();
-  const { addPolicy, vehicles } = useAuth();
+  const { vehicles } = useAuth();
   const { t } = useI18n();
   const vehicleId = route.params?.vehicleId;
   const isFromOnboarding = route.params?.fromOnboarding;
@@ -100,35 +99,7 @@ export default function ChoosePolicyScreen({ navigation, route }) {
   };
 
   const handleConfirm = () => {
-    const today = new Date();
-    const endDate = new Date(today);
-    endDate.setFullYear(endDate.getFullYear() + 1);
-
-    addPolicy(vehicleId, {
-      insurer: insurer.name,
-      type: plan.name,
-      policyNumber: `${selectedInsurer.toUpperCase()}-PKG-${today.getFullYear()}-${String(Math.floor(Math.random() * 999999)).padStart(6, '0')}`,
-      vehicleName: vehicle ? `${vehicle.manufacturer} ${vehicle.model}` : 'Vehicle',
-      startDate: today.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-      premium: totalPremium,
-      idv: 520000,
-      ncb: 0,
-      status: 'active',
-      addOns: addOns.filter(a => selectedAddOns.includes(a.id)).map(a => a.name),
-      coverages: [
-        { name: 'Own Damage', limit: '₹5,20,000 (IDV)', covered: selectedPlan !== 'thirdparty' },
-        { name: 'Third-Party Liability', limit: 'Unlimited', covered: selectedPlan !== 'ownDamage' },
-        { name: 'Personal Accident', limit: '₹15,00,000', covered: true },
-        { name: 'Fire & Theft', limit: 'Covered under OD', covered: selectedPlan !== 'thirdparty' },
-        { name: 'Natural Calamities', limit: 'Covered under OD', covered: selectedPlan !== 'thirdparty' },
-      ],
-    });
-    if (isFromOnboarding) {
-      navigation.replace('Main');
-    } else {
-      navigation.goBack();
-    }
+    navigation.navigate('AddPolicy');
   };
 
   return (

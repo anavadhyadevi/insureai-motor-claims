@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, Image, ScrollView, TouchableOpacity,
   ActivityIndicator, Animated,
@@ -12,48 +12,43 @@ import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
 const FALLBACK_RESULT = {
-  damageType: 'Front bumper dent with paint scratch',
-  severity: 'Moderate',
-  severityColor: Colors.warning,
-  estimatedRepair: '₹8,000 – ₹12,000',
-  confidence: 87,
-  partsAffected: [
-    { name: 'Front Bumper', severity: 'Moderate', icon: 'car' },
-    { name: 'Paint Surface', severity: 'Minor', icon: 'color-palette' },
-    { name: 'Headlight Housing', severity: 'Minor', icon: 'flashlight' },
-  ],
-  recommendation: 'File a claim under the Own Damage section of your comprehensive policy. A Zero Depreciation add-on is recommended to avoid depreciation deductions on replaced parts.',
-  claimEligible: true,
-  depreciationNote: 'Without Zero Dep, expect ~30-50% depreciation deduction on plastic/rubber parts.',
+  damageType: 'Analysis unavailable',
+  severity: '—',
+  severityColor: Colors.textLight,
+  estimatedRepair: 'Not estimated',
+  partsAffected: [],
+  recommendation: 'The backend could not complete this analysis. Please try again.',
+  depreciationNote: 'The vision model does not estimate repair costs.',
 };
 
 const SEVERITY_COLORS = { Minor: Colors.success, Moderate: Colors.warning, Severe: Colors.error };
 
 function mapApiResult(api) {
-  const damages = api.damages || [];
-  const topDamage = damages[0];
-  const severity = topDamage?.severity || 'Moderate';
+  const findings = api.findings || [];
+  const topDamage = findings[0];
+  const severity = topDamage?.severity ? topDamage.severity[0].toUpperCase() + topDamage.severity.slice(1) : '—';
   return {
-    damageType: damages.map(d => d.label || d.class).join(', ') || 'Damage detected',
+    damageType: findings.map(f => `${f.damage} on ${f.part}`).join(', ') || 'No damage findings',
     severity,
     severityColor: SEVERITY_COLORS[severity] || Colors.warning,
-    estimatedRepair: api.estimated_cost || '₹5,000 – ₹15,000',
-    confidence: Math.round((topDamage?.confidence || 0.85) * 100),
-    partsAffected: damages.slice(0, 4).map(d => ({
-      name: d.label || d.class || 'Unknown',
-      severity: d.severity || 'Moderate',
+    estimatedRepair: 'Not estimated',
+    partsAffected: findings.map(f => ({
+      name: f.part || 'Unknown part',
+      damage: f.damage || 'Unknown damage',
+      severity: f.severity ? f.severity[0].toUpperCase() + f.severity.slice(1) : '—',
+      damageStatus: f.damage_status,
+      needsReview: f.needs_review,
       icon: 'car',
     })),
-    recommendation: api.recommendation || 'File a claim under your comprehensive policy for assessment.',
-    claimEligible: true,
-    depreciationNote: api.depreciation_note || 'Without Zero Dep, expect ~30-50% depreciation deduction on plastic/rubber parts.',
+    recommendation: api.note || 'AI findings are advisory and require human review.',
+    depreciationNote: 'The vision model does not estimate repair costs.',
   };
 }
 
 function LoadingScreen() {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     Animated.loop(
@@ -62,7 +57,7 @@ function LoadingScreen() {
         Animated.timing(pulse, { toValue: 1, duration: 800, useNativeDriver: true }),
       ])
     ).start();
-  }, []);
+  }, [pulse]);
 
   return (
     <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
@@ -87,9 +82,15 @@ function SeverityBadge({ severity, color }) {
   );
 }
 
+function findingStatus(part) {
+  return part.damageStatus === 'confirmed' && part.needsReview === false
+    ? 'Detected'
+    : 'Needs a second look';
+}
+
 export default function DamageResultScreen({ route, navigation }) {
   const { t } = useI18n();
-  const { isDark, colors } = useTheme();
+  const { colors } = useTheme();
   const { imageUri } = route.params;
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState(null);
@@ -128,10 +129,6 @@ export default function DamageResultScreen({ route, navigation }) {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={[styles.imageCard, { backgroundColor: colors.card }]}>
           <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
-          <View style={styles.confidenceBadge}>
-            <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-            <Text style={styles.confidenceText}>{result.confidence}% {t('confidence')}</Text>
-          </View>
         </View>
 
         {apiError && (
@@ -162,15 +159,23 @@ export default function DamageResultScreen({ route, navigation }) {
 
         <View style={[styles.partsCard, { backgroundColor: colors.card }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('partsAffected')}</Text>
-          {result.partsAffected.map((part, i) => (
+          {result.partsAffected.length === 0 ? (
+            <Text style={[styles.partName, { color: colors.textSecondary }]}>No findings were returned for this image.</Text>
+          ) : result.partsAffected.map((part, i) => (
             <View key={i} style={[styles.partRow, { borderBottomColor: colors.borderLight }]}>
               <View style={[styles.partIcon, { backgroundColor: colors.background }]}>
                 <Ionicons name={part.icon} size={18} color={Colors.primary} />
               </View>
-              <Text style={[styles.partName, { color: colors.text }]}>{part.name}</Text>
+              <View style={styles.partDetails}>
+                <Text style={[styles.partName, { color: colors.text }]}>{part.name}</Text>
+                <Text style={[styles.partMeta, { color: colors.textSecondary }]}>{part.damage}</Text>
+                <Text style={[styles.partMeta, { color: part.damageStatus === 'confirmed' && part.needsReview === false ? Colors.success : Colors.warning }]}>
+                  {findingStatus(part)}
+                </Text>
+              </View>
               <SeverityBadge
                 severity={part.severity}
-                color={part.severity === 'Moderate' ? Colors.warning : Colors.success}
+                color={SEVERITY_COLORS[part.severity] || Colors.textLight}
               />
             </View>
           ))}
@@ -231,13 +236,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, overflow: 'hidden', marginBottom: Spacing.base, ...Shadow.md,
   },
   image: { width: '100%', height: 220 },
-  confidenceBadge: {
-    position: 'absolute', bottom: Spacing.sm, right: Spacing.sm,
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: Radius.full,
-    paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
-  },
-  confidenceText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.success },
   reportCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.md, ...Shadow.sm,
@@ -267,6 +265,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md,
   },
   partName: { flex: 1, fontSize: FontSize.base, fontWeight: '500', color: Colors.text },
+  partDetails: { flex: 1 },
+  partMeta: { fontSize: FontSize.xs, marginTop: 2 },
   recommendCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.xl, ...Shadow.sm,

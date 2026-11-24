@@ -3,10 +3,10 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import { Colors } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
-import { AuthProvider } from '../data/authStore';
+import { AuthProvider, useAuth } from '../data/authStore';
 import { useI18n } from '../data/i18n';
 
 import WelcomeScreen from '../screens/WelcomeScreen';
@@ -36,6 +36,9 @@ import NotificationPrefsScreen from '../screens/NotificationPrefsScreen';
 import LanguageScreen from '../screens/LanguageScreen';
 import RateAppScreen from '../screens/RateAppScreen';
 import ComparePoliciesScreen from '../screens/ComparePoliciesScreen';
+import AddPolicyScreen from '../screens/AddPolicyScreen';
+import ClaimDetailsScreen from '../screens/ClaimDetailsScreen';
+import MyClaimsScreen from '../screens/MyClaimsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -51,6 +54,9 @@ function HomeStackScreen() {
       <HomeStack.Screen name="Notifications" component={NotificationsScreen} />
       <HomeStack.Screen name="MyVehicles" component={MyVehiclesScreen} />
       <HomeStack.Screen name="FileClaimHome" component={FileClaimScreen} />
+      <HomeStack.Screen name="AddPolicy" component={AddPolicyScreen} />
+      <HomeStack.Screen name="MyClaims" component={MyClaimsScreen} />
+      <HomeStack.Screen name="ClaimDetails" component={ClaimDetailsScreen} />
       <HomeStack.Screen name="AddVehicle" component={RegisterVehicleScreen} />
       <HomeStack.Screen name="ChoosePolicy" component={ChoosePolicyScreen} />
       <HomeStack.Screen name="Damage" component={DamageScreen} />
@@ -77,6 +83,8 @@ function ClaimStackScreen() {
     <ClaimStack.Navigator screenOptions={{ headerShown: false }}>
       <ClaimStack.Screen name="ClaimGuide" component={ClaimScreen} />
       <ClaimStack.Screen name="FileClaim" component={FileClaimScreen} />
+      <ClaimStack.Screen name="AddPolicy" component={AddPolicyScreen} />
+      <ClaimStack.Screen name="ClaimDetails" component={ClaimDetailsScreen} />
     </ClaimStack.Navigator>
   );
 }
@@ -149,23 +157,33 @@ function MainTabs() {
   );
 }
 
-export default function AppNavigator() {
+function RootNavigator() {
+  const { user, loading, mustLogin } = useAuth();
+  const authenticated = !!user;
+  const initialRouteName = authenticated ? 'Main' : mustLogin ? 'Login' : 'Welcome';
+
   return (
-    <AuthProvider>
-      <NavigationContainer>
-        <Stack.Navigator
-          screenOptions={{ headerShown: false }}
-          initialRouteName="Welcome"
-        >
-          <Stack.Screen name="Welcome" component={WelcomeScreen} />
-          <Stack.Screen name="Onboarding" component={OnboardingScreen} />
-          <Stack.Screen name="Login" component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
-          <Stack.Screen name="RegisterVehicle" component={RegisterVehicleScreen} />
-          <Stack.Screen name="ChoosePolicy" component={ChoosePolicyScreen} />
+    <NavigationContainer>
+      <Stack.Navigator
+        key={`${authenticated ? 'private' : mustLogin ? 'expired' : 'public'}-${loading ? 'loading' : 'ready'}`}
+        screenOptions={{ headerShown: false }}
+        initialRouteName={initialRouteName}
+      >
+        {authenticated ? (
           <Stack.Screen name="Main" component={MainTabs} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </AuthProvider>
+        ) : (
+          <>
+            <Stack.Screen name="Welcome" component={WelcomeScreen} />
+            <Stack.Screen name="Onboarding" component={OnboardingScreen} />
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
+          </>
+        )}
+      </Stack.Navigator>
+    </NavigationContainer>
   );
+}
+
+export default function AppNavigator() {
+  return <AuthProvider><RootNavigator /></AuthProvider>;
 }
