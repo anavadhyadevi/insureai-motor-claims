@@ -18,3 +18,6 @@ def test_schema_has_required_tables_and_columns():
     assert {c["name"] for c in inspector.get_columns("damage_findings")} >= {
         "damage_status", "needs_review", "box", "document_id",
     }
+    assert {c["name"] for c in inspector.get_columns("claim_documents")} >= {
+        "original_filename", "content_type",
+    }

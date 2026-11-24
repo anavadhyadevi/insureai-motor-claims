@@ -74,7 +74,7 @@ export default function Overview({ token }) {
             {summary.recent_cases.map(item => <button type="button" className="queue-item recent-case" key={item.claim_id} onClick={() => navigate(`/claims/${item.claim_id}`)}>
               <span className={`queue-priority ${item.priority ? 'recent-priority' : 'recent-standard'}`} />
               <span className="queue-info">
-                <span className="queue-title">Claim #{item.claim_id}<span className="status-pill">{item.status}</span>{item.priority && <span className="priority-badge priority-high">Priority</span>}</span>
+                <span className="queue-title">Claim #{item.claim_id}<span className={`status-pill ${item.status === 'Approved' ? 'status-approved' : item.status === 'Rejected' ? 'status-rejected' : ''}`}>{item.status}</span>{item.priority && <span className="priority-badge priority-high">Priority</span>}</span>
                 <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · {formatAmount(item.claimed_amount)}</span>
               </span>
             </button>)}

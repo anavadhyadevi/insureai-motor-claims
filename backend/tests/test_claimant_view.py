@@ -76,7 +76,15 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     ]
     forbidden = ("fraud", "risk", "duplicate", "suspicious")
     assert all(term not in str(explanation).casefold() for term in forbidden)
-    assert explanation["recommendation"]["route"] == first.json()["route"]
+    route_text = explanation["recommendation"]["route"]
+    assert route_text.startswith("We need more documents from you.")
+    raw_document_names = ("claim_form", "fir", "rc", "repair_estimate", "invoice", "photo")
+    assert all(name not in route_text for name in raw_document_names)
+    forbidden_route_text = route_text.casefold()
+    assert all(term not in forbidden_route_text for term in (
+        "fraud", "risk", "duplicate", "suspicious", "confidence", "not connected", "stub",
+    ))
+    assert all(label in route_text for label in ("Claim form", "FIR"))
     assert explanation["coverage"][0]["coverage_status"] == "Coverage will be confirmed by the investigator."
     assert explanation["coverage"][0]["explanation"] == "Coverage will be confirmed by the investigator."
     assert "not connected" not in str(explanation).casefold()

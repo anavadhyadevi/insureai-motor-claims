@@ -1,3 +1,6 @@
+import mimetypes
+from pathlib import Path
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,6 +55,26 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
                                  else ["Contact your insurer for help with your claim."])
         result["system_assessment"] = claimant_system_assessment(
             rec.evidence if rec is not None else [], finding_rows)
+    elif user.role in {"investigator", "admin"}:
+        result["document_files"] = [{
+            "document_id": document.document_id,
+            "doc_type": document.doc_type,
+            "original_filename": document.original_filename or Path(document.file_path).name,
+            "content_type": (document.content_type or
+                             mimetypes.guess_type(document.original_filename or document.file_path)[0] or
+                             "application/octet-stream"),
+            "uploaded_at": document.uploaded_at,
+        } for document in documents]
+        if claim.status in {"Approved", "Rejected"}:
+            decision = db.scalar(select(Decision).where(Decision.claim_id == claim_id)
+                                 .order_by(Decision.decided_at.desc()))
+            investigator = db.get(User, decision.investigator_id) if decision else None
+            result["decision"] = {
+                "outcome": claim.status,
+                "decided_by": investigator.name if investigator else "Claims processing",
+                "decided_at": decision.decided_at if decision else claim.updated_at,
+                "reason": decision.reason if decision else None,
+            }
     return result
 
 

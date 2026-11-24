@@ -1,6 +1,14 @@
 """Serialization helpers for claimant-visible evidence."""
 
 MISSING_DOCS_KEY = "missing_documents"
+DOCUMENT_LABELS = {
+    "claim_form": "Claim form",
+    "fir": "FIR",
+    "rc": "RC",
+    "repair_estimate": "Repair estimate",
+    "invoice": "Invoice",
+    "photo": "Damage photo",
+}
 REVIEW_TEXT = "Your claim is with an investigator for review."
 COVERAGE_TEXT = "Coverage will be confirmed by the investigator."
 
@@ -18,7 +26,8 @@ def claimant_recommendation(route: str, evidence: list) -> dict:
         missing = list(dict.fromkeys(missing))
         message = "We need more documents from you."
         if missing:
-            message += " Missing: " + ", ".join(missing) + "."
+            labels = [DOCUMENT_LABELS.get(doc_type, "document") for doc_type in missing]
+            message += " Missing: " + ", ".join(labels) + "."
         safe_evidence = [{"reason": message, "points_to": {MISSING_DOCS_KEY: missing}}]
     else:
         message = "Your claim has been submitted for processing."
