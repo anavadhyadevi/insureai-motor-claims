@@ -10,8 +10,7 @@ import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 
 function displayStatus(finding) {
-  if (finding.damage_status === 'confirmed' && finding.needs_review === false) return 'Detected';
-  return 'Needs a second look';
+  return finding.label || 'Needs a second look';
 }
 
 function uniqueMessages(messages) {
@@ -83,6 +82,18 @@ export default function ClaimDetailsScreen({ route, navigation }) {
         {loading ? <ActivityIndicator color={Colors.secondary} style={styles.loading} /> : null}
         {error ? <Text style={[styles.error, { color: Colors.error }]}>{error}</Text> : null}
 
+        {explanation?.decision && (
+          <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Claim decision</Text>
+            <Text style={[styles.body, { color: colors.text }]}>{explanation.decision.outcome}</Text>
+            <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{explanation.decision.decided_by} · {formatDate(explanation.decision.decided_at)}</Text>
+            {explanation.decision.reason ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text> : null}
+            {explanation.documents?.received?.length ? <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Documents received: {explanation.documents.received.join(', ')}</Text> : null}
+            {explanation.documents?.missing?.length ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Documents missing: {explanation.documents.missing.join(', ')}</Text> : null}
+            {explanation.next_steps?.map((step, index) => <Text key={`next-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Next step: {step}</Text>)}
+          </View>
+        )}
+
         {explanation?.recommendation && (
           <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Claim status</Text>
@@ -110,7 +121,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
             <View key={finding.finding_id} style={[styles.finding, { borderBottomColor: colors.borderLight }]}>
               <Text style={[styles.findingTitle, { color: colors.text }]}>{finding.part} · {finding.damage_type}</Text>
               <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Severity: {finding.severity || '—'}</Text>
-              <Text style={[styles.detailLine, { color: finding.damage_status === 'confirmed' && finding.needs_review === false ? Colors.success : Colors.warning }]}>{displayStatus(finding)}</Text>
+              <Text style={[styles.detailLine, { color: finding.label === 'Detected' ? Colors.success : Colors.warning }]}>{displayStatus(finding)}</Text>
             </View>
           )) : (
             <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading findings…' : 'No damage findings are available for this claim.'}</Text>

@@ -3,16 +3,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import AuditLog, CoverageResult, DamageFinding, Recommendation, User
+from backend.models import AuditLog, ClaimDocument, CoverageResult, DamageFinding, Decision, Recommendation, User
 from backend.security import current_user, owned_claim
 from backend.services.privacy import claimant_findings, claimant_recommendation, claimant_timeline, COVERAGE_TEXT
+from backend.services.decision import REQUIRED
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
 
 @router.get("/{claim_id}/explanation")
 def explanation(claim_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    owned_claim(claim_id, user, db)
+    claim = owned_claim(claim_id, user, db)
     rec = db.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id).order_by(Recommendation.created_at.desc()))
     coverage = db.scalars(select(CoverageResult).where(CoverageResult.claim_id == claim_id)).all()
     findings = db.scalars(select(DamageFinding).where(DamageFinding.claim_id == claim_id)).all()
@@ -30,8 +31,23 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
         coverage_rows = [{**row, "coverage_status": COVERAGE_TEXT, "explanation": COVERAGE_TEXT}
                          for row in coverage_rows]
         finding_rows = claimant_findings(finding_rows)
-    return {"claim_id": claim_id, "recommendation": recommendation,
-            "coverage": coverage_rows, "findings": finding_rows}
+    result = {"claim_id": claim_id, "recommendation": recommendation,
+              "coverage": coverage_rows, "findings": finding_rows}
+    if user.role == "claimant":
+        decision = db.scalar(select(Decision).where(Decision.claim_id == claim_id).order_by(Decision.decided_at.desc()))
+        documents = db.scalars(select(ClaimDocument).where(ClaimDocument.claim_id == claim_id)).all()
+        received = sorted({document.doc_type for document in documents})
+        missing = sorted(REQUIRED - set(received))
+        result["decision"] = {
+            "outcome": claim.status,
+            "decided_by": "Claims investigator" if decision else "Claims processing",
+            "decided_at": decision.decided_at if decision else claim.updated_at,
+            "reason": decision.reason if decision else None,
+        }
+        result["documents"] = {"received": received, "missing": missing}
+        result["next_steps"] = (["Upload the missing documents: " + ", ".join(missing) + "."] if missing
+                                 else ["Contact your insurer for help with your claim."])
+    return result
 
 
 @router.get("/{claim_id}/timeline")

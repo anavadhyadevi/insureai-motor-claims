@@ -54,8 +54,8 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     explanation = client.get(f"/api/claims/{claim_id}/explanation", headers=headers(token)).json()
     finding = explanation["findings"][0]
     assert finding["part"] == "Bumper" and finding["damage_type"] == "scratch"
-    assert finding["severity"] == "minor" and finding["damage_status"] == "confirmed"
-    assert finding["needs_review"] is False
+    assert finding["severity"] == "minor" and finding["label"] == "Detected"
+    assert "damage_status" not in finding and "needs_review" not in finding
     assert "confidence" not in finding
     assert explanation["recommendation"]["route"] == first.json()["route"]
     assert explanation["coverage"][0]["coverage_status"] == "Coverage will be confirmed by the investigator."
@@ -78,4 +78,37 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     investigator_submit = client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).json()
     assert investigator_submit["route"] == "request_documents"
     assert "Required documents are missing" in investigator_submit["reasoning"]
+
+
+def test_rejection_reason_is_required_and_visible_only_to_claim_owner(client, db_session):
+    owner_token = register(client, "decision-owner@example.com")
+    other_token = register(client, "decision-other@example.com")
+    policy = create_policy(client, owner_token, "DECISION")
+    claim = create_claim(client, owner_token, policy["policy_id"])
+    claim_id = claim["claim_id"]
+    assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(owner_token)).status_code == 200
+
+    owner = db_session.scalar(select(User).where(User.email == "decision-owner@example.com"))
+    owner.role = "investigator"
+    db_session.commit()
+    investigator_token = client.post("/api/auth/login", json={
+        "email": "decision-owner@example.com", "password": "safe-password-123",
+    }).json()["access_token"]
+    missing_reason = client.post(f"/api/review/{claim_id}/decision", headers=headers(investigator_token),
+                                 json={"decision": "reject", "reason": "  "})
+    assert missing_reason.status_code == 422
+    assert "reason is required" in missing_reason.json()["detail"].lower()
+
+    written_reason = "The submitted repair invoice does not match the vehicle details."
+    rejected = client.post(f"/api/review/{claim_id}/decision", headers=headers(investigator_token),
+                           json={"decision": "reject", "reason": written_reason})
+    assert rejected.status_code == 200
+
+    owner.role = "claimant"
+    db_session.commit()
+    explanation = client.get(f"/api/claims/{claim_id}/explanation", headers=headers(owner_token))
+    assert explanation.status_code == 200
+    assert explanation.json()["decision"]["reason"] == written_reason
+    assert explanation.json()["decision"]["decided_by"] == "Claims investigator"
+    assert client.get(f"/api/claims/{claim_id}/explanation", headers=headers(other_token)).status_code == 404
 

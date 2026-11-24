@@ -28,8 +28,10 @@ def claimant_recommendation(route: str, evidence: list) -> dict:
 
 
 def claimant_findings(findings: list[dict]) -> list[dict]:
-    allowed = ("finding_id", "part", "damage_type", "severity", "damage_status", "needs_review")
-    return [{key: finding[key] for key in allowed if key in finding} for finding in findings]
+    allowed = ("finding_id", "part", "damage_type", "severity")
+    return [{**{key: finding[key] for key in allowed if key in finding},
+             "label": "Detected" if finding.get("damage_status") == "confirmed" and finding.get("needs_review") is False
+             else "Needs a second look"} for finding in findings]
 
 
 def claimant_timeline(rows: list[dict]) -> list[dict]:

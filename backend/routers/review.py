@@ -55,6 +55,7 @@ def get_recommendation(claim_id: int, user: User = Depends(require_roles("invest
 
 @router.post("/{claim_id}/decision")
 def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_roles("investigator", "admin")), db: Session = Depends(get_db)):
+    """Record a decision; rejection reasons are required and claimant-visible in the claim explanation."""
     claim = db.get(Claim, claim_id)
     if not claim:
         raise HTTPException(404, "Claim not found")
@@ -63,6 +64,8 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
         raise HTTPException(409, "Submit the claim for AI recommendation before recording a decision")
     recommended_decision = {"proceed": "approve", "request_documents": "request_documents"}.get(rec.route)
     override = recommended_decision is not None and payload.decision != recommended_decision
+    if payload.decision == "reject" and not (payload.reason and payload.reason.strip()):
+        raise HTTPException(422, "A written reason is required when rejecting a claim; the claimant will see it.")
     if override and not (payload.reason and payload.reason.strip()):
         raise HTTPException(422, "A reason is required when overriding the AI recommendation")
     status = {"approve": "Approved", "reject": "Rejected", "request_documents": "Documents requested"}[payload.decision]
