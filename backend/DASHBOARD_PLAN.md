@@ -32,7 +32,7 @@ The reviewer data endpoints accept the investigator bearer token. The `GET /api/
 4. On claim open, load `GET /api/claims/{id}`, `GET /api/claims/{id}/explanation`, `GET /api/review/{id}/decision`, and `GET /api/claims/{id}/timeline`. Show findings with Confirmed/Possible labels; received and missing documents; AI route, reasoning, and evidence; protected fraud score and risk level (including an explicit unavailable state); and the timestamped claim timeline. A missing recommendation should have a clear no-recommendation state; decisions are unavailable until the backend has a recommendation, as enforced by the POST route.
 5. Add Approve, Reject, and Request Documents actions posting the exact `decision` values above. Require a written rejection reason in the form and send it as `reason`. Surface server validation errors; after success, refresh relevant reviewer data and return/update the queue status.
 6. Minimal backend change: adjust the explanation response to include received/missing document lists for authenticated investigators too, while leaving claimant response sanitization and fraud privacy unchanged. No auth/role changes are needed.
-7. CORS: `backend/main.py` already installs `CORSMiddleware` from configured `CORS_ORIGINS`. If dashboard origin (for example Vite's `http://localhost:3000`) is not configured for the chosen setup, add it to deployment environment configuration; do not broaden or wildcard allowed origins. Alternatively configure a Vite dev proxy to the API and document that production still needs an allowed origin.
+7. CORS: `backend/main.py` already installs `CORSMiddleware` from configured `CORS_ORIGINS`. The dashboard's Vite origin is `http://localhost:3000`, and this workspace's `.env` already includes it. Keep the exact origin in deployment configuration; do not broaden or wildcard allowed origins.
 
 ## Scope and safeguards
 
@@ -40,4 +40,4 @@ The reviewer data endpoints accept the investigator bearer token. The `GET /api/
 - Keep the mock dashboard records out of the live review flow; never silently fall back to them on API failure.
 - The dashboard only allows the investigator role even though backend review endpoints also allow admins.
 - Rejection reason is required by both the UI and existing backend validation. Keep backend checks as the final enforcement.
-- No implementation or backend change has been made as part of this plan.
+- Implementation status: the dashboard now uses the authenticated API review workflow; mock pages/data and the insurer selector have been removed. Investigator explanation responses include received/missing document inventory while claimant output remains sanitized. A regression assertion covers both roles. A direct endpoint smoke check passed; the pytest TestClient run stalled during Windows asyncio portal startup in this environment.

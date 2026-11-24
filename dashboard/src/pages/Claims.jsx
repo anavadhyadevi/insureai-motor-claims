@@ -1,161 +1,62 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useInsurer, insurers, matchInsurer } from '../context/InsurerContext';
-import { claims } from '../data/mockData';
+import { apiRequest } from '../api';
 
-const filters = ['all', 'pending', 'flagged', 'approved', 'rejected'];
-const sortOptions = [
-  { key: 'priority', label: 'Priority' },
-  { key: 'fraud', label: 'Fraud Score' },
-  { key: 'date', label: 'Date Filed' },
-  { key: 'cost', label: 'Damage Cost' },
-];
+function formatDate(value) {
+  return value ? new Date(value).toLocaleDateString() : '—';
+}
 
-const priorityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
-
-export default function Claims() {
+export default function Claims({ token }) {
   const navigate = useNavigate();
-  const { selected } = useInsurer();
-  const currentInsurer = insurers.find(i => i.id === selected);
+  const [claims, setClaims] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const [filter, setFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState('priority');
-
-  const insurerFiltered = useMemo(() => claims.filter(c => matchInsurer(c, selected)), [selected]);
-
-  const filtered = useMemo(() => {
-    let result = filter === 'all' ? [...insurerFiltered] : insurerFiltered.filter(c => c.status === filter);
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      result = result.filter(c =>
-        c.id.toLowerCase().includes(q) ||
-        c.customer.name.toLowerCase().includes(q) ||
-        c.vehicle.make.toLowerCase().includes(q) ||
-        c.vehicle.model.toLowerCase().includes(q) ||
-        c.vehicle.regNumber.toLowerCase().includes(q) ||
-        c.policy.insurer.toLowerCase().includes(q)
-      );
+  const loadQueue = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const rows = await apiRequest('/api/review/queue', token);
+      rows.sort((a, b) => Number(b.priority) - Number(a.priority) || a.claim_id - b.claim_id);
+      setClaims(rows);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load the review queue.');
+    } finally {
+      setLoading(false);
     }
+  }, [token]);
 
-    result.sort((a, b) => {
-      if (sortBy === 'priority') return (priorityOrder[a.priority] ?? 4) - (priorityOrder[b.priority] ?? 4);
-      if (sortBy === 'fraud') return b.fraud.score - a.fraud.score;
-      if (sortBy === 'date') return b.filedDate.localeCompare(a.filedDate);
-      if (sortBy === 'cost') return b.damage.estimatedCost - a.damage.estimatedCost;
-      return 0;
-    });
-
-    return result;
-  }, [filter, search, sortBy, insurerFiltered]);
+  useEffect(() => { loadQueue(); }, [loadQueue]);
 
   return (
     <div className="page">
       <div className="page-header">
-        <div>
-          <h2>Claims{selected !== 'all' ? ` — ${currentInsurer.name}` : ''}</h2>
-          <p>{insurerFiltered.length} claims &middot; {insurerFiltered.filter(c => c.status === 'pending' || c.status === 'flagged').length} need attention</p>
-        </div>
+        <div><h2>Review Queue</h2><p>Claims awaiting investigator review, with priority claims first.</p></div>
+        <button type="button" className="btn btn-outline" onClick={loadQueue} disabled={loading}>Refresh</button>
       </div>
-
-      {/* Controls */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div className="search-bar" style={{ flex: '1 1 260px', maxWidth: 360 }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-          <input
-            type="text"
-            placeholder="Search claims..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {loading ? <div className="card loading-state">Loading review queue…</div> : (
+        <div className="card">
+          <table className="claims-table">
+            <thead><tr><th>Priority</th><th>Claim</th><th>Vehicle</th><th>Incident</th><th>Claimed Amount</th><th>Fraud Risk</th><th>Status</th></tr></thead>
+            <tbody>
+              {claims.map(claim => (
+                <tr key={claim.claim_id} onClick={() => navigate(`/claims/${claim.claim_id}`)} tabIndex="0"
+                  onKeyDown={event => event.key === 'Enter' && navigate(`/claims/${claim.claim_id}`)}>
+                  <td>{claim.priority ? <span className="priority-badge priority-high">Priority</span> : <span className="text-muted">Standard</span>}</td>
+                  <td className="claim-id">#{claim.claim_id}</td>
+                  <td>{claim.vehicle_number || '—'}</td>
+                  <td>{formatDate(claim.incident_date)}</td>
+                  <td>₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</td>
+                  <td>{claim.risk_level || (claim.fraud_status === 'not run' ? 'Unavailable' : 'Not checked')}</td>
+                  <td><span className="status-pill">{claim.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!claims.length && !error && <div className="empty-state"><p>No claims are waiting for review.</p></div>}
         </div>
-        <div className="filter-bar">
-          {filters.map(f => {
-            const count = f === 'all' ? insurerFiltered.length : insurerFiltered.filter(c => c.status === f).length;
-            return (
-              <button
-                key={f}
-                className={`filter-btn ${filter === f ? 'active' : ''}`}
-                onClick={() => setFilter(f)}
-              >
-                {f.charAt(0).toUpperCase() + f.slice(1)} ({count})
-              </button>
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 'auto' }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Sort:</span>
-          <select
-            value={sortBy}
-            onChange={e => setSortBy(e.target.value)}
-            style={{
-              padding: '5px 8px', borderRadius: 5, border: '1px solid var(--border)',
-              fontSize: 12, fontFamily: 'inherit', color: 'var(--text)', background: 'var(--surface)',
-              cursor: 'pointer',
-            }}
-          >
-            {sortOptions.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="card">
-        <table className="claims-table">
-          <thead>
-            <tr>
-              <th style={{ width: 32 }}></th>
-              <th>Claim ID</th>
-              <th>Customer</th>
-              <th>Vehicle</th>
-              {selected === 'all' && <th>Insurer</th>}
-              <th>Filed</th>
-              <th>Damage</th>
-              <th>Fraud</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map(c => (
-              <tr key={c.id} onClick={() => navigate(`/claims/${c.id}`)}>
-                <td><span className={`priority-dot priority-${c.priority}`} title={c.priority} /></td>
-                <td style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{c.id}</td>
-                <td>
-                  <div style={{ fontWeight: 500 }}>{c.customer.name}</div>
-                </td>
-                <td>
-                  <div>{c.vehicle.make} {c.vehicle.model}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{c.vehicle.regNumber}</div>
-                </td>
-                {selected === 'all' && (
-                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.policy.insurer}</td>
-                )}
-                <td style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{c.filedDate}</td>
-                <td style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontSize: 12 }}>
-                  Rs {c.damage.estimatedCost.toLocaleString('en-IN')}
-                </td>
-                <td>
-                  <span style={{
-                    fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
-                    color: c.fraud.risk === 'high' ? 'var(--coral)' : c.fraud.risk === 'medium' ? 'var(--amber)' : 'var(--green)',
-                  }}>
-                    {Math.round(c.fraud.score * 100)}%
-                  </span>
-                </td>
-                <td><span className={`badge badge-${c.status}`}>{c.status}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && (
-          <div className="empty-state">
-            <p>No claims match your filters</p>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
