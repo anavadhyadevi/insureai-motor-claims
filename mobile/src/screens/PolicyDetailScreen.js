@@ -109,8 +109,8 @@ export default function PolicyDetailScreen({ route, navigation }) {
           <View style={styles.keyInfoGrid}>
             {[
               { label: t('idvLabel'), value: `₹${(policy.idv / 1000).toFixed(0)}K`, icon: 'shield-outline' },
-              { label: t('ncbLabel'), value: `${policy.ncb}%`, icon: 'trending-up-outline' },
-              { label: t('premiumLabel'), value: `₹${policy.premium.toLocaleString()}`, icon: 'wallet-outline' },
+              { label: t('ncbLabel'), value: policy.ncb === null ? '—' : `${policy.ncb}%`, icon: 'trending-up-outline' },
+              { label: t('premiumLabel'), value: policy.premium === null ? '—' : `₹${policy.premium.toLocaleString()}`, icon: 'wallet-outline' },
               { label: t('typeLabel'), value: policy.type, icon: 'layers-outline' },
             ].map((item, i) => (
               <View key={i} style={[styles.keyInfoItem, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.border }]}>

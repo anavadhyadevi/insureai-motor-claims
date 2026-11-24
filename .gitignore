@@ -229,3 +229,5 @@ data/rag/index/
 
 # CatBoost training logs
 ml/03_fraud_model/catboost_info/
+backend/private_uploads/
+backend/insureai.db

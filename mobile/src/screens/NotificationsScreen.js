@@ -1,21 +1,31 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
-import { notifications as initialNotifications } from '../data/mockData';
+import { markNotificationRead } from '../data/apiClient';
+import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
 export default function NotificationsScreen({ navigation }) {
   const { t } = useI18n();
   const { isDark, colors } = useTheme();
-  const [notifs, setNotifs] = useState(initialNotifications);
+  const { notifications: notifs, refreshNotifications, markNotificationReadLocal } = useAuth();
 
-  const markAllRead = () => {
-    setNotifs(notifs.map(n => ({ ...n, read: true })));
+  React.useEffect(() => {
+    refreshNotifications().catch(() => {});
+  }, [refreshNotifications]);
+
+  const markAllRead = async () => {
+    try {
+      await Promise.all(notifs.filter((n) => !n.read).map((n) => markNotificationRead(n.id)));
+      notifs.forEach((n) => markNotificationReadLocal(n.id));
+    } catch {
+      // Keep unread state when the server could not confirm the update.
+    }
   };
 
   const typeConfig = {
@@ -75,8 +85,15 @@ export default function NotificationsScreen({ navigation }) {
                 key={n.id}
                 style={[styles.notifCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }, !n.read && styles.notifUnread]}
                 activeOpacity={0.85}
-                onPress={() => {
-                  setNotifs(notifs.map(x => x.id === n.id ? { ...x, read: true } : x));
+                onPress={async () => {
+                  if (!n.read) {
+                    try {
+                      await markNotificationRead(n.id);
+                      markNotificationReadLocal(n.id);
+                    } catch {
+                      // Keep the notification unread until the API confirms it.
+                    }
+                  }
                 }}
               >
                 <View style={[styles.iconWrap, { backgroundColor: isDark ? config.color + '20' : config.bg }]}>

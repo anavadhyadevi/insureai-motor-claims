@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
   KeyboardAvoidingView, Platform, Alert,
@@ -7,8 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Location from 'expo-location';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
-import { scoreFraud, submitClaim } from '../data/apiClient';
+import { createClaim, submitClaim, uploadDocument, uploadPhoto } from '../data/apiClient';
+import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
@@ -17,6 +20,13 @@ const VEHICLE_CATEGORIES = ['Hatchback', 'Sedan', 'SUV', 'MUV'];
 const BASE_POLICIES = ['Comprehensive', 'Third-Party Only', 'Standalone OD'];
 const ACCIDENT_AREAS = ['Urban', 'Rural'];
 const FAULT_OPTIONS = ['Policy Holder', 'Third Party'];
+const CLAIM_DOCUMENTS = [
+  { type: 'claim_form', label: 'Claim form' },
+  { type: 'fir', label: 'FIR' },
+  { type: 'rc', label: 'Registration certificate (RC)' },
+  { type: 'repair_estimate', label: 'Repair estimate' },
+  { type: 'invoice', label: 'Invoice (optional)' },
+];
 
 const initialForm = {
   fullName: '',
@@ -66,14 +76,21 @@ function SelectField({ label, value, options, onSelect, colors }) {
 
 export default function FileClaimScreen({ navigation }) {
   const { t } = useI18n();
-  const { isDark, colors } = useTheme();
+  const { colors } = useTheme();
+  const { user, policies, refreshNotifications, refreshClaims } = useAuth();
   const [form, setForm] = useState(initialForm);
   const [photos, setPhotos] = useState([]);
+  const [documents, setDocuments] = useState({});
+  const [selectedPolicyId, setSelectedPolicyId] = useState(null);
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [fraudResult, setFraudResult] = useState(null);
   const [claimId, setClaimId] = useState(null);
+  const [recommendation, setRecommendation] = useState(null);
+  const [locationUnavailable, setLocationUnavailable] = useState(false);
+  const uploadedAssets = useRef(new Set());
+
+  const selectedPolicy = policies.find((policy) => policy.policy_id === selectedPolicyId) || policies[0];
 
   const set = (field, value) => setForm({ ...form, [field]: value });
 
@@ -109,28 +126,86 @@ export default function FileClaimScreen({ navigation }) {
     }
   };
 
+  const pickDocument = async (docType) => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'image/*'],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (!result.canceled && result.assets?.[0]) {
+      setDocuments((current) => ({ ...current, [docType]: result.assets[0] }));
+    }
+  };
+
+  const getCoordinates = async () => {
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') {
+        setLocationUnavailable(true);
+        return { latitude: null, longitude: null };
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setLocationUnavailable(false);
+      return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+    } catch {
+      setLocationUnavailable(true);
+      return { latitude: null, longitude: null };
+    }
+  };
+
   const handleSubmit = async () => {
+    if (!selectedPolicy) {
+      Alert.alert('Add or select a policy', 'A policy owned by your account is required to file a claim.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.accidentDate) || Number.isNaN(Date.parse(form.accidentDate))) {
+      Alert.alert('Check incident date', 'Enter the incident date as YYYY-MM-DD.');
+      return;
+    }
+    if (!form.description.trim()) {
+      Alert.alert('Add incident details', 'Describe what happened before submitting the claim.');
+      return;
+    }
+    let currentClaimId = claimId;
     setSubmitting(true);
     try {
-      const [fraudRes, claimRes] = await Promise.allSettled([
-        scoreFraud({
-          Make: form.make,
-          VehicleCategory: form.vehicleCategory,
-          BasePolicy: form.basePolicy,
-          AccidentArea: form.accidentArea,
-          Fault: form.fault,
-          PoliceReportFiled: form.policeReport,
-          WitnessPresent: form.witnessPresent,
-        }),
-        submitClaim(form),
-      ]);
-      if (fraudRes.status === 'fulfilled') setFraudResult(fraudRes.value);
-      if (claimRes.status === 'fulfilled') setClaimId(claimRes.value.claim_id);
-    } catch {
-      // Backend offline — proceed with submission anyway
+      if (!currentClaimId) {
+        const coords = await getCoordinates();
+        const created = await createClaim({
+          policy_id: selectedPolicy.policy_id,
+          incident_date: form.accidentDate,
+          incident_description: form.description.trim(),
+          incident_latitude: coords.latitude,
+          incident_longitude: coords.longitude,
+          claimed_amount: 0,
+        });
+        currentClaimId = created.claim_id;
+        setClaimId(currentClaimId);
+      }
+      for (const photo of photos) {
+        const key = `photo:${photo.uri}`;
+        if (!uploadedAssets.current.has(key)) {
+          await uploadPhoto(currentClaimId, photo);
+          uploadedAssets.current.add(key);
+        }
+      }
+      for (const [docType, asset] of Object.entries(documents)) {
+        const key = `${docType}:${asset.uri}`;
+        if (!uploadedAssets.current.has(key)) {
+          await uploadDocument(currentClaimId, docType, asset);
+          uploadedAssets.current.add(key);
+        }
+      }
+      const result = await submitClaim(currentClaimId);
+      setRecommendation(result);
+      await refreshClaims();
+      await refreshNotifications();
+      setSubmitted(true);
+    } catch (error) {
+      const idMessage = currentClaimId ? ` Claim ${currentClaimId} was created; retry to continue its uploads.` : '';
+      Alert.alert('Claim not fully submitted', `${error.message || 'Please try again.'}${idMessage}`);
     } finally {
       setSubmitting(false);
-      setSubmitted(true);
     }
   };
 
@@ -146,35 +221,31 @@ export default function FileClaimScreen({ navigation }) {
           <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
             {t('claimRecorded')}
           </Text>
-          {fraudResult && (
-            <View style={[styles.fraudCard, { backgroundColor: colors.card, borderColor: fraudResult.flagged ? Colors.error + '40' : Colors.success + '40' }]}>
-              <View style={styles.fraudHeader}>
-                <Ionicons name={fraudResult.flagged ? 'warning' : 'shield-checkmark'} size={20} color={fraudResult.flagged ? Colors.error : Colors.success} />
-                <Text style={[styles.fraudTitle, { color: fraudResult.flagged ? Colors.error : Colors.success }]}>
-                  Fraud Score: {Math.round(fraudResult.score * 100)}%
-                </Text>
-              </View>
-              {fraudResult.risk_factors?.length > 0 && (
-                <View style={styles.fraudFactors}>
-                  {fraudResult.risk_factors.map((f, i) => (
-                    <Text key={i} style={[styles.fraudFactor, { color: colors.textSecondary }]}>• {f}</Text>
-                  ))}
-                </View>
-              )}
-            </View>
+          {locationUnavailable && (
+            <Text style={[styles.successNote, { color: colors.textLight }]}>Location was unavailable, so this claim was filed without GPS coordinates.</Text>
+          )}
+          {recommendation && (
+            <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
+              {recommendation.reasoning}
+            </Text>
           )}
           <Text style={[styles.successNote, { color: colors.textLight }]}>
             {t('reviewNote')}
           </Text>
           <TouchableOpacity
             style={styles.successBtn}
-            onPress={() => { setSubmitted(false); setForm(initialForm); setPhotos([]); setStep(1); setFraudResult(null); setClaimId(null); }}
+            onPress={() => { setSubmitted(false); setForm({ ...initialForm, fullName: user?.name || '', email: user?.email || '' }); setPhotos([]); setDocuments({}); setStep(1); setRecommendation(null); setClaimId(null); setLocationUnavailable(false); setSelectedPolicyId(policies[0]?.policy_id || null); uploadedAssets.current.clear(); }}
           >
             <Text style={styles.successBtnText}>{t('fileAnotherClaim')}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.goBackBtn} onPress={() => navigation.goBack()}>
             <Text style={styles.goBackText}>{t('goBack')}</Text>
           </TouchableOpacity>
+          {claimId && (
+            <TouchableOpacity style={styles.goBackBtn} onPress={() => navigation.navigate('ClaimDetails', { claimId })}>
+              <Text style={styles.goBackText}>View claim findings and timeline</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </SafeAreaView>
     );
@@ -229,7 +300,15 @@ export default function FileClaimScreen({ navigation }) {
               </View>
               <View style={styles.fieldWrap}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('policyNumberLabel')}</Text>
-                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="e.g. BA-PKG-2024-001234" placeholderTextColor={colors.textLight} value={form.policyNumber} onChangeText={v => set('policyNumber', v)} />
+                {policies.length ? (
+                  <SelectField label="Your policy" value={selectedPolicy?.policy_number || ''}
+                    options={policies.map((policy) => policy.policy_number)}
+                    onSelect={(number) => setSelectedPolicyId(policies.find((policy) => policy.policy_number === number)?.policy_id)} colors={colors} />
+                ) : (
+                  <TouchableOpacity style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, justifyContent: 'center' }]} onPress={() => navigation.navigate('AddPolicy')}>
+                    <Text style={[styles.selectText, { color: colors.secondary }]}>Add your policy</Text>
+                  </TouchableOpacity>
+                )}
               </View>
               <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(2)}>
                 <Text style={styles.nextBtnText}>Next</Text>
@@ -248,6 +327,10 @@ export default function FileClaimScreen({ navigation }) {
               <SelectField label={t('fault')} value={form.fault} options={FAULT_OPTIONS} onSelect={v => set('fault', v)} colors={colors} />
               <SelectField label={t('policeReportFiled')} value={form.policeReport} options={['Yes', 'No']} onSelect={v => set('policeReport', v)} colors={colors} />
               <SelectField label={t('witnessPresent')} value={form.witnessPresent} options={['Yes', 'No']} onSelect={v => set('witnessPresent', v)} colors={colors} />
+              <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Incident date (YYYY-MM-DD)</Text>
+                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="2026-11-24" placeholderTextColor={colors.textLight} value={form.accidentDate} onChangeText={v => set('accidentDate', v)} keyboardType="numbers-and-punctuation" />
+              </View>
               <View style={styles.fieldWrap}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('description')}</Text>
                 <TextInput
@@ -307,6 +390,14 @@ export default function FileClaimScreen({ navigation }) {
                 </View>
               )}
 
+              <Text style={[styles.formTitle, { color: colors.text }]}>Claim documents</Text>
+              {CLAIM_DOCUMENTS.map(({ type, label }) => (
+                <TouchableOpacity key={type} style={[styles.documentButton, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={() => pickDocument(type)}>
+                  <Ionicons name={documents[type] ? 'checkmark-circle' : 'document-attach-outline'} size={18} color={documents[type] ? Colors.success : Colors.secondary} />
+                  <Text style={[styles.documentButtonText, { color: colors.text }]}>{documents[type]?.name || `Select ${label}`}</Text>
+                </TouchableOpacity>
+              ))}
+
               {/* Summary */}
               <View style={[styles.summaryCard, { backgroundColor: colors.background }]}>
                 <Text style={[styles.summaryTitle, { color: colors.text }]}>{t('claimSummary')}</Text>
@@ -316,7 +407,7 @@ export default function FileClaimScreen({ navigation }) {
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>{t('policy')}</Text>
-                  <Text style={styles.summaryValue}>{form.policyNumber || '-'}</Text>
+                  <Text style={styles.summaryValue}>{selectedPolicy?.policy_number || '-'}</Text>
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>{t('vehicle')}</Text>
@@ -445,6 +536,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm, borderRadius: Radius.full,
   },
   photoChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontWeight: '500', maxWidth: 80 },
+  documentButton: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm },
+  documentButtonText: { flex: 1, fontSize: FontSize.sm },
   summaryCard: {
     backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.base,
     marginBottom: Spacing.md,

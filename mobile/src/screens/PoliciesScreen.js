@@ -91,7 +91,7 @@ export default function PoliciesScreen({ navigation }) {
                   </View>
                   <View style={{ alignItems: 'center' }}>
                     <Text style={[styles.policyLabel, { color: colors.textLight }]}>{t('premium')}</Text>
-                    <Text style={[styles.policyValue, { color: colors.text }]}>{'₹'}{p.premium.toLocaleString()}</Text>
+                    <Text style={[styles.policyValue, { color: colors.text }]}>{p.premium === null ? '—' : `₹${p.premium.toLocaleString()}`}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={[styles.policyLabel, { color: colors.textLight }]}>IDV</Text>

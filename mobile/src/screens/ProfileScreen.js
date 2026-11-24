@@ -11,14 +11,13 @@ import { useTheme } from '../data/themeStore';
 import { useI18n, supportedLanguages } from '../data/i18n';
 
 export default function ProfileScreen({ navigation }) {
-  const { user, vehicles, policies, logout } = useAuth();
+  const { user, vehicles, policies, claims, logout } = useAuth();
   const { isDark, toggleDark, colors } = useTheme();
   const { locale, t } = useI18n();
   const currentUser = user || { name: 'User', email: '', memberSince: '' };
 
   const handleLogout = () => {
     logout();
-    navigation.getParent()?.reset({ index: 0, routes: [{ name: 'Welcome' }] });
   };
 
   const currentLangName = supportedLanguages.find(l => l.code === locale)?.name || 'English';
@@ -103,7 +102,7 @@ export default function ProfileScreen({ navigation }) {
           </View>
           <View style={[styles.statDivider, { backgroundColor: borderClr }]} />
           <View style={styles.statItem}>
-            <Text style={[styles.statNumber, { color: primaryClr }]}>{policies.length > 0 ? 1 : 0}</Text>
+            <Text style={[styles.statNumber, { color: primaryClr }]}>{claims.length}</Text>
             <Text style={[styles.statLabel, { color: textSec }]}>{t('claims')}</Text>
           </View>
           <View style={[styles.statDivider, { backgroundColor: borderClr }]} />

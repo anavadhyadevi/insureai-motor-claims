@@ -7,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Fonts, Shadow } from '../theme/colors';
-import { notifications } from '../data/mockData';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -17,8 +16,8 @@ const PHONE_WIDTH = Math.min(width, 430);
 const CARD_WIDTH = PHONE_WIDTH - Spacing.base * 2;
 
 export default function HomeScreen({ navigation }) {
-  const { user, vehicles, policies } = useAuth();
-  const { isDark, colors } = useTheme();
+  const { user, vehicles, policies, notifications } = useAuth();
+  const { colors } = useTheme();
   const { t } = useI18n();
   const currentUser = user || { name: 'User' };
   const [activeVehicle, setActiveVehicle] = useState(0);
@@ -196,7 +195,7 @@ export default function HomeScreen({ navigation }) {
                 </View>
                 <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
                 <View style={styles.insuranceStat}>
-                  <Text style={styles.statValue}>{policy.ncb}%</Text>
+                  <Text style={styles.statValue}>{policy.ncb === null ? '—' : `${policy.ncb}%`}</Text>
                   <Text style={styles.statLabel}>NCB</Text>
                 </View>
                 <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
