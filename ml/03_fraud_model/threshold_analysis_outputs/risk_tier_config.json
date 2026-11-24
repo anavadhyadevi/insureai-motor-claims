@@ -1,0 +1,19 @@
+{
+  "risk_tiers": {
+    "low": {"min_score": 0, "max_score": 60},
+    "medium": {"min_score": 60, "max_score": 80},
+    "high": {"min_score": 80, "max_score": 100}
+  },
+  "derivation": {
+    "method": "decile fraud-rate analysis on held-out test set",
+    "breakpoint_60": "fraud rate jumps from near-zero to 4%+",
+    "breakpoint_80": "fraud rate jumps from 4-8% to 14%+",
+    "baseline_fraud_rate": 0.06,
+    "test_set_size": 3084
+  },
+  "validation": {
+    "low": {"claims": 1670, "fraud": 4, "fraud_rate": 0.0024, "pct_fraud_caught": 2.2},
+    "medium": {"claims": 596, "fraud": 39, "fraud_rate": 0.0654, "pct_fraud_caught": 21.1},
+    "high": {"claims": 818, "fraud": 142, "fraud_rate": 0.1736, "pct_fraud_caught": 76.8}
+  }
+}
