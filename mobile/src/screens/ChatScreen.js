@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { suggestedQuestions } from '../data/mockData';
-import { askRAG } from '../data/apiClient';
+import { askRAG, ApiError } from '../data/apiClient';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
@@ -65,8 +65,11 @@ export default function ChatScreen() {
       const sources = res.sources?.length ? `\n\n[Source: ${res.sources.join(', ')}]` : '';
       const botMsg = { id: (Date.now() + 1).toString(), text: res.answer + sources, sender: 'bot' };
       setMessages(prev => [...prev, botMsg]);
-    } catch {
-      const botMsg = { id: (Date.now() + 1).toString(), text: "I'm having trouble connecting to the server. Please check that the backend is running and try again.", sender: 'bot' };
+    } catch (error) {
+      const message = error instanceof ApiError
+        ? error.message
+        : "I'm having trouble connecting to the server. Please check that the backend is running and try again.";
+      const botMsg = { id: (Date.now() + 1).toString(), text: message, sender: 'bot' };
       setMessages(prev => [...prev, botMsg]);
     } finally {
       setIsTyping(false);

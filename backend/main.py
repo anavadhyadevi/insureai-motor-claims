@@ -85,7 +85,7 @@ def compatibility_fraud_score(payload: dict, _user: User = Depends(require_roles
 
 
 @app.post("/api/rag/ask")
-def compatibility_rag(payload: AskInput):
+def compatibility_rag(payload: AskInput, _user: User = Depends(current_user)):
     return rag.ask(payload.question)
 
 
