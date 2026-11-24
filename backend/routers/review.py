@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from backend.database import get_db
@@ -10,6 +10,20 @@ from backend.services.audit import record
 from backend.services.fraud import risk_level
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+
+
+DECIDABLE_STATUSES = {"Submitted", "Under review", "Documents requested"}
+
+
+def _refuse_decision(db: Session, claim: Claim, decision: str):
+    if claim.status in {"Approved", "Rejected"}:
+        message = f"Claim is already {claim.status}; decisions are final."
+    else:
+        message = "This claim status cannot be decided. Only Submitted, Under review, or Documents requested claims can be decided."
+    record(db, claim, "system", "decision-guard", "decision_refused",
+           {"attempted_decision": decision, "current_status": claim.status})
+    db.commit()
+    raise HTTPException(409, message)
 
 
 @router.get("/summary")
@@ -89,9 +103,11 @@ def get_recommendation(claim_id: int, user: User = Depends(require_roles("invest
 @router.post("/{claim_id}/decision")
 def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_roles("investigator", "admin")), db: Session = Depends(get_db)):
     """Record a decision; rejection reasons are required and claimant-visible in the claim explanation."""
-    claim = db.get(Claim, claim_id)
+    claim = db.scalar(select(Claim).where(Claim.claim_id == claim_id).with_for_update())
     if not claim:
         raise HTTPException(404, "Claim not found")
+    if claim.status not in DECIDABLE_STATUSES:
+        _refuse_decision(db, claim, payload.decision)
     rec = db.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id).order_by(Recommendation.created_at.desc()))
     if not rec:
         raise HTTPException(409, "Submit the claim for AI recommendation before recording a decision")
@@ -102,6 +118,12 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
     if override and not (payload.reason and payload.reason.strip()):
         raise HTTPException(422, "A reason is required when overriding the AI recommendation")
     status = {"approve": "Approved", "reject": "Rejected", "request_documents": "Documents requested"}[payload.decision]
+    updated = db.execute(update(Claim).where(
+        Claim.claim_id == claim_id, Claim.status.in_(DECIDABLE_STATUSES),
+    ).values(status=status).execution_options(synchronize_session=False))
+    if updated.rowcount != 1:
+        db.refresh(claim)
+        _refuse_decision(db, claim, payload.decision)
     claim.status = status
     decision = Decision(claim_id=claim_id, recommendation_id=rec.recommendation_id,
                         investigator_id=user.user_id, decision=payload.decision, overrides_ai=override,

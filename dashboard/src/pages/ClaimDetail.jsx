@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ApiError, apiRequest } from '../api';
+import ClaimFiles from '../components/ClaimFiles';
 
 const REQUIRED_DOCUMENTS = ['claim_form', 'fir', 'rc', 'repair_estimate', 'photo'];
 const DOCUMENT_LABELS = {
@@ -93,15 +94,17 @@ export default function ClaimDetail({ token }) {
   if (loading) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="card loading-state">Loading claim…</div></div>;
   if (!claim) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="alert alert-error">{error || 'Claim not found.'}</div></div>;
 
-  const documents = explanation?.documents || { received: [], missing: REQUIRED_DOCUMENTS };
+  const documentInventory = explanation?.documents || { received: [], missing: REQUIRED_DOCUMENTS };
+  const documentFiles = explanation?.document_files || [];
   const recommendation = review || explanation?.recommendation;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
+  const isFinalDecision = claim.status === 'Approved' || claim.status === 'Rejected';
 
   return (
     <div className="page">
       <Link className="back-btn" to="/claims">← Back to Review Queue</Link>
       <div className="page-header claim-detail-header">
-        <div><h2>Claim #{claim.claim_id}</h2><p>{claim.status} · Incident {display(claim.incident_date)}</p></div>
+        <div className="claim-title-group"><div className="claim-title-row"><h2>Claim #{claim.claim_id}</h2><span className={`status-pill ${claim.status === 'Approved' ? 'status-approved' : claim.status === 'Rejected' ? 'status-rejected' : ''}`}>{claim.status}</span></div><p>Incident {display(claim.incident_date)}</p></div>
         <button type="button" className="btn btn-outline" onClick={loadClaim} disabled={loading}>Refresh</button>
       </div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
@@ -129,9 +132,13 @@ export default function ClaimDetail({ token }) {
 
           <DetailCard title="Documents">
             <div className="document-columns">
-              <div><h4>Received</h4>{documents.received?.length ? documents.received.map(doc => <div className="document-item received" key={doc}>✓ {formatDocument(doc)}</div>) : <p className="text-muted">None received</p>}</div>
-              <div><h4>Missing</h4>{documents.missing?.length ? documents.missing.map(doc => <div className="document-item missing" key={doc}>• {formatDocument(doc)}</div>) : <p className="text-muted">None</p>}</div>
+              <div><h4>Received</h4>{documentInventory.received?.length ? documentInventory.received.map(doc => <div className="document-item received" key={doc}>✓ {formatDocument(doc)}</div>) : <p className="text-muted">None received</p>}</div>
+              <div><h4>Missing</h4>{documentInventory.missing?.length ? documentInventory.missing.map(doc => <div className="document-item missing" key={doc}>• {formatDocument(doc)}</div>) : <p className="text-muted">None</p>}</div>
             </div>
+          </DetailCard>
+
+          <DetailCard title="Documents and photos">
+            <ClaimFiles claimId={claim.claim_id} documents={documentFiles} token={token} />
           </DetailCard>
 
           <DetailCard title="Claim timeline">
@@ -147,6 +154,12 @@ export default function ClaimDetail({ token }) {
         </div>
 
         <div className="review-column">
+          {isFinalDecision && <DetailCard title="Decision">
+            <div className="decision-outcome"><span className={`status-pill ${claim.status === 'Approved' ? 'status-approved' : 'status-rejected'}`}>{explanation?.decision?.outcome || claim.status}</span></div>
+            <div className="detail-row"><span className="detail-label">Decided by</span><span className="detail-value">{explanation?.decision?.decided_by || 'Claims processing'}</span></div>
+            <div className="detail-row"><span className="detail-label">Date and time</span><span className="detail-value">{display(explanation?.decision?.decided_at || claim.updated_at)}</span></div>
+            <div className="decision-reason">{explanation?.decision?.reason?.trim() || 'No written reason provided'}</div>
+          </DetailCard>}
           <DetailCard title="AI recommendation">
             {recommendation ? <>
               <div className="recommendation-route">{recommendation.route.replaceAll('_', ' ')}</div>
@@ -163,7 +176,7 @@ export default function ClaimDetail({ token }) {
             </> : <p className="text-muted">No reviewer fraud assessment is available for this claim.</p>}
           </DetailCard>
 
-          {recommendation && <DetailCard title="Investigator decision">
+          {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
             <label className="reason-label">Reason {reason.trim() ? '(provided)' : '(required for rejection; required when overriding the recommendation)'}
               <textarea rows="4" value={reason} onChange={event => setReason(event.target.value)} placeholder="Write the reason for your decision…" />
             </label>

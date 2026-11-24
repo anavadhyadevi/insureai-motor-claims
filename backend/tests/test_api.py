@@ -149,6 +149,89 @@ def test_investigator_role_and_override_reason(client, db_session):
     assert db_session.scalar(select(AuditLog).where(AuditLog.action == "human_decision")).details["overrides_ai"] is True
 
 
+def test_approved_and_rejected_decisions_are_final_and_refusals_are_audited(client, db_session):
+    token = register(client, "final-decisions@example.com")
+    p = policy(client, token, "FINAL")
+    user = db_session.scalar(select(User).where(User.email == "final-decisions@example.com"))
+    user.role = "investigator"
+    db_session.commit()
+    token = client.post("/api/auth/login", json={
+        "email": "final-decisions@example.com", "password": "safe-password-123",
+    }).json()["access_token"]
+
+    for final_status, initial_decision, refused_decision in (
+        ("Approved", "approve", "reject"),
+        ("Rejected", "reject", "approve"),
+    ):
+        c = claim(client, token, p["policy_id"])
+        claim_id = c["claim_id"]
+        assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).status_code == 200
+        decided = client.post(f"/api/review/{claim_id}/decision", headers=headers(token), json={
+            "decision": initial_decision, "reason": "Initial investigator decision.",
+        })
+        assert decided.status_code == 200
+        refusal = client.post(f"/api/review/{claim_id}/decision", headers=headers(token), json={
+            "decision": refused_decision, "reason": "This reason must not be logged.",
+        })
+        assert refusal.status_code == 409
+        assert "decisions are final" in refusal.json()["detail"]
+        assert db_session.get(Claim, claim_id).status == final_status
+
+    refusals = db_session.scalars(select(AuditLog).where(AuditLog.action == "decision_refused")).all()
+    assert len(refusals) == 2
+    assert all(row.actor_type == "system" and row.actor == "decision-guard" for row in refusals)
+    assert all(set(row.details) == {"attempted_decision", "current_status"} for row in refusals)
+    assert "This reason must not be logged." not in str([row.details for row in refusals])
+
+
+def test_investigator_downloads_claimant_file_but_other_claimant_cannot(
+    client, db_session, monkeypatch, tmp_path,
+):
+    import backend.services.storage as storage
+
+    owner_token = register(client, "document-owner@example.com")
+    other_token = register(client, "document-other@example.com")
+    investigator_token = register(client, "document-reviewer@example.com")
+    p = policy(client, owner_token, "PRIVATE-DOC")
+    c = claim(client, owner_token, p["policy_id"])
+    reviewer = db_session.scalar(select(User).where(User.email == "document-reviewer@example.com"))
+    reviewer.role = "investigator"
+    db_session.commit()
+    investigator_token = client.post("/api/auth/login", json={
+        "email": "document-reviewer@example.com", "password": "safe-password-123",
+    }).json()["access_token"]
+
+    monkeypatch.setattr(storage.settings, "upload_dir", tmp_path)
+    private_file = tmp_path / "private-estimate.pdf"
+    private_file.write_bytes(b"%PDF-1.4 private test file")
+    document = ClaimDocument(claim_id=c["claim_id"], doc_type="repair_estimate",
+                             file_path=str(private_file), original_filename="repair-estimate.pdf",
+                             content_type="application/pdf")
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+
+    path = f"/api/claims/{c['claim_id']}/documents/{document.document_id}/file"
+    downloaded = client.get(path, headers=headers(investigator_token))
+    assert downloaded.status_code == 200
+    assert downloaded.content == b"%PDF-1.4 private test file"
+    assert downloaded.headers["content-type"] == "application/pdf"
+    assert client.get(path, headers=headers(other_token)).status_code == 404
+
+    reviewer_explanation = client.get(f"/api/claims/{c['claim_id']}/explanation",
+                                      headers=headers(investigator_token)).json()
+    assert reviewer_explanation["document_files"] == [{
+        "document_id": document.document_id,
+        "doc_type": "repair_estimate",
+        "original_filename": "repair-estimate.pdf",
+        "content_type": "application/pdf",
+        "uploaded_at": document.uploaded_at.isoformat(),
+    }]
+    claimant_explanation = client.get(f"/api/claims/{c['claim_id']}/explanation",
+                                      headers=headers(owner_token)).json()
+    assert "document_files" not in claimant_explanation
+
+
 def test_duplicate_photo_hash_check(db_session):
     from backend.services.fraud import inspect_claim
     user = User(name="Hash test", email="hash@example.test", password_hash="not-used", role="claimant")

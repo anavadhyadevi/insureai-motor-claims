@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from backend.config import settings
@@ -18,3 +18,13 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def ensure_claim_document_metadata_columns():
+    """Add nullable upload metadata fields to databases created before they existed."""
+    with engine.begin() as connection:
+        columns = {column["name"] for column in inspect(connection).get_columns("claim_documents")}
+        if "original_filename" not in columns:
+            connection.execute(text("ALTER TABLE claim_documents ADD COLUMN original_filename TEXT"))
+        if "content_type" not in columns:
+            connection.execute(text("ALTER TABLE claim_documents ADD COLUMN content_type VARCHAR(255)"))

@@ -1,5 +1,6 @@
 import hashlib
 import io
+import mimetypes
 
 import imagehash
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -33,7 +34,10 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
             raise HTTPException(422, "Photo is not a valid image")
         digest = str(imagehash.phash(image))
     extraction = extract_fields(str(path))
-    document = ClaimDocument(claim_id=claim_id, doc_type=doc_type, file_path=str(path), image_hash=digest,
+    original_filename = (file.filename or "upload.bin").replace("\\", "/").rsplit("/", 1)[-1] or "upload.bin"
+    document = ClaimDocument(claim_id=claim_id, doc_type=doc_type, file_path=str(path),
+                             original_filename=original_filename, content_type=file.content_type,
+                             image_hash=digest,
                              extracted_fields=extraction.get("fields", {}))
     db.add(document); db.flush()
     if doc_type == "photo":
@@ -73,4 +77,9 @@ def get_file(claim_id: int, document_id: int, user: User = Depends(current_user)
                                                 ClaimDocument.claim_id == claim_id))
     if not doc:
         raise HTTPException(404, "Document not found")
-    return FileResponse(resolve_private_path(doc.file_path), filename=f"document-{doc.document_id}")
+    content_type = (doc.content_type or
+                    mimetypes.guess_type(doc.original_filename or doc.file_path)[0] or
+                    "application/octet-stream")
+    return FileResponse(resolve_private_path(doc.file_path), media_type=content_type,
+                        filename=doc.original_filename or f"document-{doc.document_id}",
+                        headers={"X-Content-Type-Options": "nosniff"})

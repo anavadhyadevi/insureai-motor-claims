@@ -7,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, token, options = {}) {
+async function apiFetch(path, token, options = {}) {
   const headers = new Headers(options.headers || {});
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
@@ -24,6 +24,16 @@ export async function apiRequest(path, token, options = {}) {
     }
     throw new ApiError(response.status, message);
   }
+  return response;
+}
+
+export async function apiRequest(path, token, options = {}) {
+  const response = await apiFetch(path, token, options);
   return response.json();
+}
+
+export async function apiBlobRequest(path, token) {
+  const response = await apiFetch(path, token);
+  return response.blob();
 }
 

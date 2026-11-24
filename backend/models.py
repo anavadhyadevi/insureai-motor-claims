@@ -61,6 +61,8 @@ class ClaimDocument(Base):
     claim_id: Mapped[int] = mapped_column(ForeignKey("claims.claim_id"), index=True)
     doc_type: Mapped[str] = mapped_column(String(30))
     file_path: Mapped[str] = mapped_column(Text)
+    original_filename: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
     image_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     extracted_fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
