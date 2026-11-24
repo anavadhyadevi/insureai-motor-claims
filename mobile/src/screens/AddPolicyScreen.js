@@ -41,7 +41,13 @@ export default function AddPolicyScreen({ navigation }) {
     try {
       await createPolicy({ ...form, sum_insured: sumInsured, deductible });
       await refreshPolicies();
-      navigation.goBack();
+      const tabNavigator = navigation.getParent();
+      if (tabNavigator) {
+        tabNavigator.navigate('Policies', { screen: 'PoliciesMain', params: { showMyPolicies: true } });
+      } else {
+        navigation.navigate('PoliciesMain');
+      }
+      Alert.alert('Policy saved');
     } catch (error) {
       Alert.alert('Unable to add policy', error.message || 'Please check the details and try again.');
     } finally {

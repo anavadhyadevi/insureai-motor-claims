@@ -52,10 +52,14 @@ const STEPS = [
   },
 ];
 
+function getPolicyType({ priority }) {
+  return priority === 'budget' ? 'Third-Party Only' : 'Comprehensive';
+}
+
 function getRecommendation(answers) {
   const { vehicleAge, usage, parking, priority } = answers;
 
-  let policyType = 'Comprehensive';
+  const policyType = getPolicyType(answers);
   let policyReason = '';
   const addOns = [];
   const addOnReasons = {};
@@ -64,17 +68,14 @@ function getRecommendation(answers) {
 
   // Policy type
   if (priority === 'budget' && vehicleAge === '5+') {
-    policyType = 'Third-Party Only';
     policyReason = 'Your vehicle is older and you prefer to keep costs low. Third-party covers your legal liability.';
     estimateLow = 2000;
     estimateHigh = 2500;
   } else if (priority === 'budget') {
-    policyType = 'Third-Party Only';
     policyReason = 'Third-party insurance meets the legal requirement at the lowest cost.';
     estimateLow = 2000;
     estimateHigh = 3000;
   } else {
-    policyType = 'Comprehensive';
     policyReason = 'Comprehensive covers both own damage and third-party liability, giving you complete protection.';
     estimateLow = 6000;
     estimateHigh = 12000;
@@ -121,27 +122,19 @@ function getRecommendation(answers) {
 
   // Re-run the policy selection rule for each valid one-answer change to find
   // an actual counterfactual, rather than describing a hypothetical score.
-  const policyFor = (candidate) => candidate.priority === 'budget' ? 'Third-Party Only' : 'Comprehensive';
   const counterfactual = STEPS.flatMap((step) => step.options
     .filter((option) => option.value !== answers[step.key])
     .map((option) => ({
       question: step.question.replace('?', ''),
       answer: option.label,
-      changedPolicy: policyFor({ ...answers, [step.key]: option.value }),
+      changedPolicy: getPolicyType({ ...answers, [step.key]: option.value }),
     })))
     .find((candidate) => candidate.changedPolicy !== policyType);
-  const policyFactors = policyType === 'Third-Party Only'
-    ? [
-      `You chose “${STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label}”, so the rule selects the lower-cost Third-Party Only policy.`,
-      ...(vehicleAge === '5+' ? ['You also said your vehicle is over 5 years old, which supports keeping the recommendation budget-focused.'] : []),
-    ]
-    : [`You chose “${STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label}”, so the rule selects Comprehensive for own-damage and third-party cover.`];
+  const priorityLabel = STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label;
+  const otherPolicy = policyType === 'Third-Party Only' ? 'Comprehensive' : 'Third-Party Only';
   return {
     policyType, policyReason, addOns, addOnReasons, estimateLow, estimateHigh,
-    policyFactors,
-    lowerRankedReason: policyType === 'Third-Party Only'
-      ? `Comprehensive ranked lower under this rule because your priority is ${STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label.toLowerCase()}, which selects Third-Party Only.`
-      : `Third-Party Only ranked lower under this rule because your priority is ${STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label.toLowerCase()}, which selects Comprehensive.`,
+    policyExplanation: `You chose ${priorityLabel}, so this rule selects ${policyType}; ${otherPolicy} was not chosen for that priority.`,
     counterfactual,
   };
 }
@@ -200,10 +193,8 @@ export default function PolicyAdvisorScreen({ navigation }) {
               <Text style={styles.resultPolicyType}>{rec.policyType}</Text>
               <View style={[styles.addOnCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight, marginTop: Spacing.md }]}>
                 <Text style={[styles.addOnName, { color: colors.text, marginBottom: Spacing.sm }]}>Why this fits you</Text>
-                {rec.policyFactors.map((reason, index) => <Text key={index} style={[styles.addOnReason, { color: colors.textSecondary, marginBottom: Spacing.xs }]}>{reason}</Text>)}
-                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>{rec.lowerRankedReason}</Text>
-                {rec.counterfactual && <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>What would change this: changing “{rec.counterfactual.question}” to “{rec.counterfactual.answer}” and re-running the rule would recommend {rec.counterfactual.changedPolicy}.</Text>}
-                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>This recommendation follows a rule based on the answers you gave.</Text>
+                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginBottom: Spacing.xs }]}>{rec.policyExplanation}</Text>
+                {rec.counterfactual && <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>What would change this: {rec.counterfactual.changedPolicy} would be chosen if your priority were {rec.counterfactual.answer}.</Text>}
                 <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Your answers about vehicle use and parking affected suggested add-ons only, not the policy type.</Text>
               </View>
               <View style={styles.estimateRow}>
