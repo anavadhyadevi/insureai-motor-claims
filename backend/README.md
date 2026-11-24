@@ -38,8 +38,9 @@ Register at `POST /api/auth/register`, log in at `POST /api/auth/login`, and pas
 | `POST /api/claims/{id}/photos` | Multipart `file`; private store, pHash, calibrated vision analysis, persisted findings |
 | `GET /api/claims/{id}/documents/{document_id}/file` | Authenticated, owner scoped private file download |
 | `POST /api/claims/{id}/submit` | Run the advisory recommendation engine; creates recommendation and audit event |
-| `GET /api/claims/{id}/explanation`, `/timeline` | Evidence report and chronological audit events |
+| `GET /api/claims/{id}/explanation`, `/timeline` | Evidence report and chronological audit events; claimant explanation includes a safe plain-language `system_assessment` and confirmed/possible finding status |
 | `GET /api/location/nearest-police?lat=…&lon=…` | Authenticated; up to three nearby OSM police nodes; empty list plus message on lookup failure |
+| `GET /api/review/summary` | Investigator only; aggregate case/status and scored fraud risk counts with recent case links |
 | `GET /api/review/queue` | Investigator/admin only |
 | `GET /api/review/{id}/decision` | Investigator/admin only; recommendation plus protected fraud assessment |
 | `POST /api/review/{id}/decision` | Investigator/admin only; a reason is mandatory when a decision overrides the recommendation |

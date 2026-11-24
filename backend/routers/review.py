@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from backend.database import get_db
@@ -10,6 +10,39 @@ from backend.services.audit import record
 from backend.services.fraud import risk_level
 
 router = APIRouter(prefix="/api/review", tags=["review"])
+
+
+@router.get("/summary")
+def summary(_user: User = Depends(require_roles("investigator")), db: Session = Depends(get_db)):
+    statuses = ("Submitted", "Under review", "Approved", "Rejected", "Documents requested")
+    grouped_statuses = dict(db.execute(select(Claim.status, func.count(Claim.claim_id)).group_by(Claim.status)).all())
+    cases_by_status = {status: grouped_statuses.get(status, 0) for status in statuses}
+    total_cases = db.scalar(select(func.count(Claim.claim_id))) or 0
+
+    fraud_rows = db.scalars(select(FraudResult).order_by(
+        FraudResult.claim_id, FraudResult.checked_at.desc(), FraudResult.result_id.desc())).all()
+    risk_split = {"Low": 0, "Medium": 0, "High": 0}
+    risk_by_claim = {}
+    for fraud in fraud_rows:
+        if fraud.claim_id in risk_by_claim:
+            continue
+        level = risk_level(fraud.fraud_score)
+        risk_by_claim[fraud.claim_id] = level
+        if level in risk_split:
+            risk_split[level] += 1
+
+    recent = db.scalars(select(Claim).options(joinedload(Claim.policy))
+                        .order_by(Claim.created_at.desc(), Claim.claim_id.desc()).limit(5)).all()
+    recent_cases = [{"claim_id": claim.claim_id, "status": claim.status,
+                     "incident_date": claim.incident_date, "created_at": claim.created_at,
+                     "claimed_amount": claim.claimed_amount,
+                     "vehicle_number": claim.policy.vehicle_number,
+                     "priority": risk_by_claim.get(claim.claim_id) == "High"}
+                    for claim in recent]
+    return {"total_cases": total_cases, "cases_by_status": cases_by_status,
+            "priority_cases": sum(1 for level in risk_by_claim.values() if level == "High"),
+            "fraud_risk_levels": risk_split, "scored_cases": sum(risk_split.values()),
+            "recent_cases": recent_cases}
 
 
 @router.get("/queue")

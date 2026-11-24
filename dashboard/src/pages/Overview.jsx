@@ -1,200 +1,86 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { useInsurer, insurers, matchInsurer } from '../context/InsurerContext';
-import { claims, stats, monthlyTrends, riskDistribution, recentActivity } from '../data/mockData';
+import { apiRequest } from '../api';
 
-const fmt = (n) => n.toLocaleString('en-IN');
+const STATUS_LABELS = ['Under review', 'Approved', 'Rejected', 'Documents requested', 'Submitted'];
+const RISK_COLORS = { Low: 'var(--green)', Medium: 'var(--amber)', High: 'var(--coral)' };
 
-const priorityColors = {
-  critical: '#E5484D',
-  high: '#E5484D',
-  medium: '#D97706',
-  low: '#16A34A',
-};
+function formatDate(value) {
+  return value ? new Date(value).toLocaleDateString() : '—';
+}
 
-export default function Overview() {
+function formatAmount(value) {
+  return `₹${Number(value || 0).toLocaleString('en-IN')}`;
+}
+
+export default function Overview({ token }) {
   const navigate = useNavigate();
-  const { selected } = useInsurer();
-  const currentInsurer = insurers.find(i => i.id === selected);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const filtered = useMemo(() => claims.filter(c => matchInsurer(c, selected)), [selected]);
+  const loadSummary = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setSummary(await apiRequest('/api/review/summary', token));
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load the investigator overview.');
+      setSummary(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
 
-  const myClaims = filtered
-    .filter(c => c.assignedTo === 'You' && (c.status === 'pending' || c.status === 'flagged'))
-    .sort((a, b) => {
-      const order = { critical: 0, high: 1, medium: 2, low: 3 };
-      return (order[a.priority] ?? 4) - (order[b.priority] ?? 4);
-    });
-
-  const pendingCount = filtered.filter(c => c.status === 'pending' || c.status === 'flagged').length;
-  const flaggedCount = filtered.filter(c => c.status === 'flagged' || c.fraud.risk === 'high').length;
-  const approvedCount = filtered.filter(c => c.status === 'approved').length;
-  const totalCost = filtered.reduce((s, c) => s + c.damage.estimatedCost, 0);
-
-  const riskData = useMemo(() => {
-    const low = filtered.filter(c => c.fraud.risk === 'low').length;
-    const med = filtered.filter(c => c.fraud.risk === 'medium').length;
-    const high = filtered.filter(c => c.fraud.risk === 'high').length;
-    return [
-      { name: 'Low', value: low, color: '#16A34A' },
-      { name: 'Medium', value: med, color: '#D97706' },
-      { name: 'High', value: high, color: '#E5484D' },
-    ].filter(d => d.value > 0);
-  }, [filtered]);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
 
   return (
     <div className="page">
       <div className="page-header">
-        <div>
-          <h2>
-            {selected === 'all' ? 'Dashboard' : currentInsurer.name}
-          </h2>
-          <p>
-            {filtered.length} claims &middot; {pendingCount} need review &middot; {flaggedCount} flagged
-          </p>
-        </div>
-        <button className="btn btn-outline" onClick={() => navigate('/claims')}>View all claims</button>
+        <div><h2>Investigator Overview</h2><p>Case totals and risk breakdown · investigator only</p></div>
+        <button className="btn btn-outline" onClick={loadSummary} disabled={loading}>Refresh</button>
       </div>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {loading ? <div className="card loading-state">Loading overview…</div> : summary && <>
+        <div className="kpi-strip">
+          {Number.isFinite(summary.total_cases) && <div className="kpi-card"><div className="kpi-label">Total Cases</div><div className="kpi-value">{summary.total_cases}</div><div className="kpi-sub">All claim records</div></div>}
+          {Number.isFinite(summary.priority_cases) && <div className="kpi-card"><div className="kpi-label">Priority Cases</div><div className="kpi-value" style={{ color: 'var(--coral)' }}>{summary.priority_cases}</div><div className="kpi-sub">High risk level</div></div>}
+        </div>
 
-      {/* KPI strip */}
-      <div className="kpi-strip">
-        <div className="kpi-card">
-          <div className="kpi-label">Total Claims</div>
-          <div className="kpi-value">{filtered.length}</div>
-          <div className="kpi-sub">{selected === 'all' ? 'Across all insurers' : currentInsurer.name}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Pending Review</div>
-          <div className="kpi-value" style={{ color: 'var(--blue)' }}>{pendingCount}</div>
-          <div className="kpi-sub">Awaiting investigator action</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Flagged for Fraud</div>
-          <div className="kpi-value" style={{ color: 'var(--coral)' }}>{flaggedCount}</div>
-          <div className="kpi-sub">AI score above threshold</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Claim Value</div>
-          <div className="kpi-value" style={{ fontSize: 22 }}>Rs {fmt(totalCost)}</div>
-          <div className="kpi-sub">Estimated damage costs</div>
-        </div>
-      </div>
-
-      {/* Main grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginBottom: 20 }}>
-
-        {/* Priority Queue */}
-        <div className="card">
-          <div className="card-header">
-            <h3>Your Queue</h3>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{myClaims.length} assigned to you</span>
-          </div>
-          {myClaims.length === 0 ? (
-            <div className="empty-state">
-              <p>No pending claims assigned to you{selected !== 'all' ? ` for ${currentInsurer.short}` : ''}</p>
+        <div className="overview-grid">
+          <section className="card">
+            <div className="card-header"><h3>Cases by Status</h3><span className="investigator-only">Investigator-only data</span></div>
+            <div className="card-body overview-count-list">
+              {STATUS_LABELS.map(status => Number.isFinite(summary.cases_by_status?.[status]) && <div className="overview-count-row" key={status}>
+                <span>{status}</span><strong>{summary.cases_by_status[status]}</strong>
+              </div>)}
             </div>
-          ) : (
-            myClaims.map(c => (
-              <div className="queue-item" key={c.id} onClick={() => navigate(`/claims/${c.id}`)}>
-                <div className="queue-priority" style={{ background: priorityColors[c.priority] }} />
-                <div className="queue-info">
-                  <div className="queue-title">
-                    {c.id}
-                    <span className={`badge badge-${c.status}`}>{c.status}</span>
-                  </div>
-                  <div className="queue-meta">
-                    {c.customer.name} &middot; {c.vehicle.make} {c.vehicle.model} &middot; Rs {c.damage.estimatedCost.toLocaleString('en-IN')}
-                  </div>
-                </div>
-                <div className="queue-right">
-                  <div className="queue-score" style={{ color: c.fraud.risk === 'high' ? 'var(--coral)' : c.fraud.risk === 'medium' ? 'var(--amber)' : 'var(--green)' }}>
-                    {Math.round(c.fraud.score * 100)}%
-                  </div>
-                  <div className="queue-score-label">risk</div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Risk breakdown */}
-        <div className="card">
-          <div className="card-header">
-            <h3>Risk Breakdown</h3>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{filtered.length} claims</span>
-          </div>
-          <div className="card-body" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-            <div style={{ width: 150, height: 150, flexShrink: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={riskData} cx="50%" cy="50%" innerRadius={42} outerRadius={68} paddingAngle={3} dataKey="value">
-                    {riskData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                  </Pie>
-                  <Tooltip formatter={(v) => v + ' claims'} />
-                </PieChart>
-              </ResponsiveContainer>
+          </section>
+          <section className="card">
+            <div className="card-header"><h3>Fraud Risk Level</h3><span className="investigator-only">Investigator only</span></div>
+            <div className="card-body">
+              {Number.isFinite(summary.scored_cases) && <p className="overview-note">Risk levels among {summary.scored_cases} scored cases.</p>}
+              {['Low', 'Medium', 'High'].map(level => Number.isFinite(summary.fraud_risk_levels?.[level]) && <div className="overview-count-row" key={level}>
+                <span className="risk-level-name"><span className="risk-level-dot" style={{ background: RISK_COLORS[level] }} />{level}</span>
+                <strong style={{ color: RISK_COLORS[level] }}>{summary.fraud_risk_levels[level]}</strong>
+              </div>)}
             </div>
-            <div style={{ flex: 1 }}>
-              {riskData.map((r, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: i < riskData.length - 1 ? '1px solid var(--border-light)' : 'none' }}>
-                  <div style={{ width: 8, height: 8, borderRadius: 2, background: r.color, flexShrink: 0 }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>{r.name} Risk</div>
-                  </div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: r.color }}>{r.value}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Second row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '5fr 3fr', gap: 20 }}>
-
-        {/* Trend chart */}
-        <div className="card">
-          <div className="card-header">
-            <h3>Monthly Trend</h3>
-            <div style={{ display: 'flex', gap: 14, fontSize: 11, color: 'var(--text-muted)' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 6, height: 6, borderRadius: 1, background: '#1C1917' }} /> Claims</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 6, height: 6, borderRadius: 1, background: '#E5484D' }} /> Flagged</span>
-            </div>
-          </div>
-          <div className="card-body" style={{ paddingRight: 8 }}>
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={monthlyTrends} barGap={2} barSize={14}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E0DED8" />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={11} />
-                <YAxis axisLine={false} tickLine={false} fontSize={11} />
-                <Tooltip contentStyle={{ borderRadius: 7, border: '1px solid #E0DED8', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', fontSize: 12, fontFamily: 'DM Sans' }} />
-                <Bar dataKey="claims" fill="#1C1917" radius={[3, 3, 0, 0]} name="Claims" />
-                <Bar dataKey="flagged" fill="#E5484D" radius={[3, 3, 0, 0]} name="Flagged" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          </section>
         </div>
 
-        {/* Activity */}
-        <div className="card">
-          <div className="card-header">
-            <h3>Activity</h3>
-          </div>
-          <div className="card-body" style={{ padding: '8px 20px' }}>
-            {recentActivity.map((a, i) => (
-              <div className="activity-item" key={i}>
-                <div className={`activity-dot ${a.type}`} />
-                <div>
-                  <div className="activity-action">{a.action}</div>
-                  <div className="activity-detail">{a.detail}</div>
-                  <div className="activity-time">{a.time}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+        <section className="card recent-cases-card">
+          <div className="card-header"><h3>Recent Cases</h3><button className="btn btn-outline" onClick={() => navigate('/claims')}>Review Queue</button></div>
+          {summary.recent_cases?.length ? <div>
+            {summary.recent_cases.map(item => <button type="button" className="queue-item recent-case" key={item.claim_id} onClick={() => navigate(`/claims/${item.claim_id}`)}>
+              <span className={`queue-priority ${item.priority ? 'recent-priority' : 'recent-standard'}`} />
+              <span className="queue-info">
+                <span className="queue-title">Claim #{item.claim_id}<span className="status-pill">{item.status}</span>{item.priority && <span className="priority-badge priority-high">Priority</span>}</span>
+                <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · {formatAmount(item.claimed_amount)}</span>
+              </span>
+            </button>)}
+          </div> : <div className="empty-state"><p>No cases are available yet.</p></div>}
+        </section>
+      </>}
     </div>
   );
 }

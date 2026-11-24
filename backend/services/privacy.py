@@ -27,11 +27,50 @@ def claimant_recommendation(route: str, evidence: list) -> dict:
     return result
 
 
+def claimant_system_assessment(evidence: list[dict], findings: list[dict]) -> list[str]:
+    """Translate reviewer evidence into a small allowlist of claimant-safe statements."""
+    reasons = [
+        item.get("reason", "").casefold()
+        for item in evidence or []
+        if isinstance(item, dict) and isinstance(item.get("reason"), str)
+    ]
+    statements = []
+
+    document_reasons = (
+        "required documents are missing", "document extraction is not connected",
+        "cross-document inconsistency", "extracted field has low confidence",
+        "document fields have not been verified",
+    )
+    if any(any(marker in reason for marker in document_reasons) for reason in reasons):
+        statements.append("We could not automatically verify your documents.")
+    elif any("required documents and checks are present" in reason for reason in reasons):
+        statements.append("We reviewed the documents submitted with your claim.")
+
+    if any("coverage is uncertain" in reason for reason in reasons):
+        statements.append("We could not yet confirm coverage against your policy wording.")
+
+    if any(finding.get("damage_status") == "possible" for finding in findings or []):
+        statements.append("Some damage findings were uncertain (Possible).")
+    elif any("damage finding needs human review" in reason for reason in reasons):
+        statements.append("Some damage findings need further review.")
+    elif any("no damage findings are available" in reason for reason in reasons):
+        statements.append("We could not identify damage findings from the submitted material.")
+
+    return statements
+
+
 def claimant_findings(findings: list[dict]) -> list[dict]:
     allowed = ("finding_id", "part", "damage_type", "severity")
-    return [{**{key: finding[key] for key in allowed if key in finding},
-             "label": "Detected" if finding.get("damage_status") == "confirmed" and finding.get("needs_review") is False
-             else "Needs a second look"} for finding in findings]
+    safe_findings = []
+    for finding in findings:
+        status = finding.get("damage_status")
+        safe = {key: finding[key] for key in allowed if key in finding}
+        if status in {"confirmed", "possible"}:
+            safe["damage_status"] = status
+        safe["label"] = "Confirmed" if status == "confirmed" else (
+            "Possible (sent for review)" if status == "possible" else "Needs a second look")
+        safe_findings.append(safe)
+    return safe_findings
 
 
 def claimant_timeline(rows: list[dict]) -> list[dict]:

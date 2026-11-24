@@ -43,20 +43,39 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
 
     document = ClaimDocument(claim_id=claim_id, doc_type="photo", file_path="private/photo.jpg")
     db_session.add(document); db_session.flush()
-    db_session.add(DamageFinding(claim_id=claim_id, document_id=document.document_id, part="Bumper",
-                                 damage_type="scratch", severity="minor", confidence=0.87,
-                                 damage_confidence=0.91, part_confidence=0.84,
-                                 damage_status="confirmed", needs_review=False, note=None, box=[0, 0, 1, 1]))
+    finding = DamageFinding(claim_id=claim_id, document_id=document.document_id, part="Bumper",
+                            damage_type="scratch", severity="minor", confidence=0.87,
+                            damage_confidence=0.91, part_confidence=0.84,
+                            damage_status="possible", needs_review=True, note=None, box=[0, 0, 1, 1])
+    db_session.add(finding)
     db_session.add(CoverageResult(claim_id=claim_id, coverage_status="uncertain",
                                   explanation="Policy wording retrieval is not connected."))
+    recommendation = db_session.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id))
+    recommendation.evidence = [
+        {"reason": "Required documents are missing: claim_form, fir.",
+         "points_to": {"missing_documents": ["claim_form", "fir"]}},
+        {"reason": "Coverage is uncertain because policy wording retrieval is not connected."},
+        {"reason": "Fraud risk is High, duplicate check matched, suspicious details found."},
+    ]
     db_session.commit()
 
     explanation = client.get(f"/api/claims/{claim_id}/explanation", headers=headers(token)).json()
+    assert explanation["documents"]["received"] == ["photo"]
+    assert set(explanation["documents"]["missing"]) == {"claim_form", "fir", "rc", "repair_estimate"}
+    assert "fraud_score" not in str(explanation)
     finding = explanation["findings"][0]
     assert finding["part"] == "Bumper" and finding["damage_type"] == "scratch"
-    assert finding["severity"] == "minor" and finding["label"] == "Detected"
-    assert "damage_status" not in finding and "needs_review" not in finding
+    assert finding["severity"] == "minor" and finding["label"] == "Possible (sent for review)"
+    assert finding["damage_status"] == "possible"
+    assert "needs_review" not in finding
     assert "confidence" not in finding
+    assert explanation["system_assessment"] == [
+        "We could not automatically verify your documents.",
+        "We could not yet confirm coverage against your policy wording.",
+        "Some damage findings were uncertain (Possible).",
+    ]
+    forbidden = ("fraud", "risk", "duplicate", "suspicious")
+    assert all(term not in str(explanation).casefold() for term in forbidden)
     assert explanation["recommendation"]["route"] == first.json()["route"]
     assert explanation["coverage"][0]["coverage_status"] == "Coverage will be confirmed by the investigator."
     assert explanation["coverage"][0]["explanation"] == "Coverage will be confirmed by the investigator."
@@ -73,6 +92,9 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     db_session.commit()
     investigator_explanation = client.get(f"/api/claims/{claim_id}/explanation", headers=headers(token)).json()
     assert investigator_explanation["findings"][0]["confidence"] == 0.87
+    assert investigator_explanation["documents"]["received"] == ["photo"]
+    assert set(investigator_explanation["documents"]["missing"]) == {"claim_form", "fir", "rc", "repair_estimate"}
+    assert "fraud_score" not in str(investigator_explanation)
     assert investigator_explanation["coverage"][0]["coverage_status"] == "uncertain"
     assert "not connected" in investigator_explanation["coverage"][0]["explanation"]
     investigator_submit = client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).json()
