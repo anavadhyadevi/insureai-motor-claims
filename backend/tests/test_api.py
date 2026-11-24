@@ -64,8 +64,11 @@ def test_compatibility_response_formats(client, db_session, monkeypatch):
     assert response.status_code == 200
     assert response.json()["damages"][0]["label"] == "dent on Door"
     assert response.json()["findings"][0]["damage_status"] == "confirmed"
-    rag = client.post("/api/rag/ask", json={"question": "Is policy coverage connected?"}).json()
-    assert set(rag) >= {"answer", "sources"}
+    assert client.post("/api/rag/ask", json={"question": "Is policy coverage connected?"}).status_code == 401
+    rag_token = register(client, "ragcompat@example.com")
+    rag = client.post("/api/rag/ask", headers=headers(rag_token),
+                      json={"question": "Is policy coverage connected?"}).json()
+    assert set(rag) == {"answer", "sources"}
     assert client.post("/api/fraud/score", json={"Make": "Honda"}).status_code == 401
     token = register(client, "compat@example.com")
     db_session.scalar(select(User).where(User.email == "compat@example.com")).role = "investigator"

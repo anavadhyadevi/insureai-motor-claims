@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     fraud_high_cutoff: float = Field(default=0.80, ge=0.0, le=1.0)
     # PLACEHOLDER: tune after extraction confidence is calibrated.
     field_confidence_cutoff: float = 0.70
+    groq_api_key: str | None = None
+    groq_model: str | None = None
 
     @model_validator(mode="after")
     def validate_fraud_cutoffs(self):

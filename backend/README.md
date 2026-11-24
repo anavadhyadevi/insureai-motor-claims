@@ -46,14 +46,14 @@ Register at `POST /api/auth/register`, log in at `POST /api/auth/login`, and pas
 | `POST /api/review/{id}/decision` | Investigator/admin only; a reason is mandatory when a decision overrides the recommendation |
 | `GET /api/notifications`; `POST /api/notifications/{id}/read` | Authenticated, own notifications only |
 | `GET /api/reports/summary` | Admin only |
-| `POST /api/assistant/ask` | Assistant stub |
+| `POST /api/assistant/ask` | Authenticated policy assistant; answers from the cached policy index |
 | `GET /api/health` | Service/model-file readiness; no user data |
 
 Legacy frontend compatibility routes:
 
 - `POST /api/vision/analyse` accepts multipart `file`, returns unchanged `image/findings/summary/note` fields plus `damages[]` expected by the current screen. `estimated_cost` and `depreciation_note` are null; the screen's own fallback display text applies.
 - `POST /api/fraud/score` is investigator/admin only. It preserves `score`, `flagged`, and `risk_factors`; supply `claim_id` to read its saved assessment.
-- `POST /api/rag/ask` preserves `answer` and `sources` keys and explicitly identifies the disconnected knowledge base.
+- `POST /api/rag/ask` requires authentication and preserves `answer` and display-ready `sources` keys. Both assistant routes return a safe unavailable answer when the saved index or Groq configuration is unavailable.
 - `POST /api/claims/submit` accepts the current screen's query fields only when an Authorization token identifies a claimant who owns the supplied `policyNumber`. It uses no client supplied name/email as identity. It cannot upload the selected photos; use the secured photo route.
 
 ## Frontend changes still needed
@@ -89,8 +89,8 @@ AI routes are advisory. The engine returns `human_review`, `request_documents`, 
 - **Document extraction:** stub. Returns no fields and states that it is not connected.
 - **Policy RAG / coverage:** stub. Coverage is always uncertain; no policy clauses are invented.
 - **Fraud scoring:** existing ensemble is wired. Exact vehicle/date/amount matching and pHash duplicate checks (Hamming distance ≤5) work. Cross-document inconsistencies are stubbed. The score is not a probability and may be unavailable if the preinstalled model dependencies are missing.
-- **RAG:** pending; policy wording retrieval and coverage remain stubbed and are not claimed as functional.
-- **Assistant:** stub; does not answer from a fabricated knowledge base.
+- **RAG:** authenticated assistant routes use the saved hybrid policy retriever and Groq generation. The retriever is loaded lazily on the first assistant request; both `data/rag/processed/chunks.jsonl` and `rag_retriever.joblib` must be present. The backend does not parse PDFs or build the index, and missing RAG assets do not affect startup or claim processing. Configure `GROQ_API_KEY` and `GROQ_MODEL` in `.env`.
+- **Assistant:** answers from public policy chunks through the authenticated RAG routes; claim coverage remains uncertain and is not wired to RAG.
 
 ## Tests and real model check
 
