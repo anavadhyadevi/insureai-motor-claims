@@ -1,12 +1,64 @@
 from datetime import date, datetime
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+import re
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+
+PHONE_PATTERN = re.compile(r"^(?:\d{10,15}|\+\d{9,14})$")
 
 
 class UserCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
+    phone: str | None = Field(default=None, max_length=15)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name cannot be blank")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is not None and not PHONE_PATTERN.fullmatch(value):
+            raise ValueError("Phone must be 10 to 15 characters of digits with an optional leading +")
+        return value
+
+
+class UserProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=15)
+
+    @model_validator(mode="after")
+    def validate_fields(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one profile field")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("Name cannot be blank")
+        if "email" in self.model_fields_set and self.email is None:
+            raise ValueError("Email cannot be blank")
+        if self.name is not None and not self.name.strip():
+            raise ValueError("Name cannot be blank")
+        return self
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is not None and not PHONE_PATTERN.fullmatch(value):
+            raise ValueError("Phone must be 10 to 15 characters of digits with an optional leading +")
+        return value
 
 
 class LoginInput(BaseModel):
@@ -20,6 +72,15 @@ class UserOut(BaseModel):
     name: str
     email: EmailStr
     role: str
+    phone: str | None = None
+
+
+class UserDocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    user_document_id: int
+    label: str
+    content_type: str
+    uploaded_at: datetime
 
 
 class PolicyCreate(BaseModel):

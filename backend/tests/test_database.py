@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase
 
 from backend.database import Base
@@ -12,7 +12,7 @@ def test_schema_has_required_tables_and_columns():
     expected = {
         "users", "policies", "claims", "claim_documents", "damage_findings",
         "coverage_results", "fraud_results", "recommendations", "decisions",
-        "notifications", "audit_log",
+        "notifications", "audit_log", "user_documents",
     }
     assert set(inspector.get_table_names()) == expected
     assert {c["name"] for c in inspector.get_columns("damage_findings")} >= {
@@ -21,3 +21,24 @@ def test_schema_has_required_tables_and_columns():
     assert {c["name"] for c in inspector.get_columns("claim_documents")} >= {
         "original_filename", "content_type",
     }
+    assert "phone" in {c["name"] for c in inspector.get_columns("users")}
+    assert {c["name"] for c in inspector.get_columns("user_documents")} >= {
+        "user_document_id", "user_id", "label", "file_path", "content_type", "uploaded_at",
+    }
+
+
+def test_phone_migration_adds_nullable_column_to_existing_users_table():
+    from backend.database import ensure_user_phone_column
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE users (user_id INTEGER PRIMARY KEY, name TEXT NOT NULL)"))
+        connection.execute(text("INSERT INTO users (user_id, name) VALUES (1, 'Existing User')"))
+    ensure_user_phone_column(engine)
+    ensure_user_phone_column(engine)
+    with engine.connect() as connection:
+        columns = {column["name"] for column in inspect(connection).get_columns("users")}
+        existing = connection.execute(text("SELECT name, phone FROM users WHERE user_id = 1")).one()
+    assert "phone" in columns
+    assert existing == ("Existing User", None)
+    engine.dispose()

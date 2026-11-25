@@ -27,6 +27,14 @@ async def save_upload(claim_id: int, upload: UploadFile) -> Path:
     return target
 
 
+def save_user_document_bytes(contents: bytes, suffix: str) -> Path:
+    directory = settings.upload_dir / "user_documents"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{uuid4().hex}{suffix}"
+    target.write_bytes(contents)
+    return target
+
+
 def resolve_private_path(value: str) -> Path:
     path = Path(value).resolve()
     if settings.upload_dir.resolve() not in path.parents:
@@ -34,3 +42,10 @@ def resolve_private_path(value: str) -> Path:
     if not path.is_file():
         raise HTTPException(404, "File not found")
     return path
+
+
+def delete_private_upload(value: str) -> None:
+    path = Path(value).resolve()
+    if settings.upload_dir.resolve() not in path.parents:
+        raise HTTPException(404, "File not found")
+    path.unlink(missing_ok=True)

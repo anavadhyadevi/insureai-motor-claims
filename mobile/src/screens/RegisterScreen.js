@@ -62,13 +62,18 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Check your details', 'Enter your name, a valid email, and a password with at least 8 characters.');
       return;
     }
+    const cleanPhone = phone.trim();
+    if (cleanPhone && !/^(?:\d{10,15}|\+\d{9,14})$/.test(cleanPhone)) {
+      Alert.alert('Check your phone number', 'Use 10 to 15 characters of digits with an optional leading +.');
+      return;
+    }
     if (password !== confirmPassword) {
       Alert.alert('Passwords do not match', 'Re-enter the same password in both password fields.');
       return;
     }
     setSubmitting(true);
     try {
-      await registerAccount(fullName, email, password);
+      await registerAccount(fullName, email, password, cleanPhone);
     } catch (error) {
       Alert.alert('Unable to create account', error.message || 'Please try again.');
     } finally {

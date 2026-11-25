@@ -16,10 +16,10 @@ if str(FRAUD_MODEL_DIR) not in sys.path:
     sys.path.insert(0, str(FRAUD_MODEL_DIR))
 
 from backend.config import settings
-from backend.database import Base, engine, ensure_claim_document_metadata_columns, get_db
+from backend.database import Base, engine, ensure_claim_document_metadata_columns, ensure_user_phone_column, get_db
 from backend import models  # noqa: F401
 from backend.models import AuditLog, Claim, Policy, User
-from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review
+from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review, user_documents
 from backend.schemas import AskInput
 from backend.security import current_user, require_roles
 from backend.services import rag
@@ -28,12 +28,13 @@ from backend.services.fraud import MODEL_PATH
 
 Base.metadata.create_all(bind=engine)
 ensure_claim_document_metadata_columns()
+ensure_user_phone_column()
 app = FastAPI(title="InsureAI Motor Claims API", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins,
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 for router in (auth.router, policies.router, claims.router, documents.router,
                evidence.router, review.router, location.router, notifications.router,
-               reports.router, assistant.router):
+               reports.router, assistant.router, user_documents.router):
     app.include_router(router)
 
 

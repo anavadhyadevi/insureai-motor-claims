@@ -13,19 +13,33 @@ import { useI18n } from '../data/i18n';
 
 export default function PersonalDetailsScreen({ navigation }) {
   const { isDark, colors } = useTheme();
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [address, setAddress] = useState('');
-  const [city, setCity] = useState('Bangalore');
-  const [pincode, setPincode] = useState('560001');
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = () => {
-    setEditing(false);
-    Alert.alert('Saved', 'Your details have been updated.');
+  const handleSave = async () => {
+    if (!name.trim() || !email.trim()) {
+      Alert.alert('Check your details', 'Name and email are required.');
+      return;
+    }
+    if (phone.trim() && !/^(?:\d{10,15}|\+\d{9,14})$/.test(phone.trim())) {
+      Alert.alert('Check your phone number', 'Use 10 to 15 characters of digits with an optional leading +.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateProfile({ name: name.trim(), email: email.trim(), phone: phone.trim() || null });
+      setEditing(false);
+      Alert.alert('Saved', 'Your details have been updated.');
+    } catch (error) {
+      Alert.alert('Unable to save details', error.message || 'Please check your details and try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const Field = ({ icon, label, value, onChangeText, editable, keyboardType }) => (
@@ -58,7 +72,7 @@ export default function PersonalDetailsScreen({ navigation }) {
             </TouchableOpacity>
             <Text style={styles.headerTitle}>{t('personalDetails')}</Text>
             <TouchableOpacity onPress={() => editing ? handleSave() : setEditing(true)}>
-              <Text style={styles.editText}>{editing ? t('save') : t('edit')}</Text>
+              <Text style={styles.editText}>{saving ? 'Saving…' : editing ? t('save') : t('edit')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -81,20 +95,6 @@ export default function PersonalDetailsScreen({ navigation }) {
             <Field icon="person-outline" label="Full Name" value={name} onChangeText={setName} editable />
             <Field icon="mail-outline" label="Email" value={email} onChangeText={setEmail} editable keyboardType="email-address" />
             <Field icon="call-outline" label="Phone" value={phone} onChangeText={setPhone} editable keyboardType="phone-pad" />
-          </View>
-
-          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t('address')}</Text>
-          <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Field icon="location-outline" label="Address" value={address || 'Not set'} onChangeText={setAddress} editable />
-            <Field icon="business-outline" label="City" value={city} onChangeText={setCity} editable />
-            <Field icon="map-outline" label="Pincode" value={pincode} onChangeText={setPincode} editable keyboardType="number-pad" />
-          </View>
-
-          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t('identity')}</Text>
-          <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Field icon="card-outline" label="PAN" value="XXXXX1234X" />
-            <Field icon="finger-print-outline" label="Aadhaar" value="XXXX XXXX 5678" />
-            <Field icon="car-outline" label="Driving License" value="KA01 2022 0012345" />
           </View>
 
           <View style={{ height: 40 }} />

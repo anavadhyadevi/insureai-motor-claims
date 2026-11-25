@@ -62,6 +62,33 @@ const json = (method, value, authenticated = true) => ({
 export const register = (user) => request('/api/auth/register', json('POST', user, false));
 export const login = (credentials) => request('/api/auth/login', json('POST', credentials, false));
 export const getMe = () => request('/api/auth/me');
+export const updateMe = (profile) => request('/api/auth/me', json('PATCH', profile));
+export const listUserDocuments = () => request('/api/user-documents');
+export const deleteUserDocument = (documentId) => request(`/api/user-documents/${documentId}`, { method: 'DELETE' });
+
+export async function uploadUserDocument(label, asset) {
+  const name = asset.fileName || `document-${Date.now()}.jpg`;
+  const type = asset.mimeType || asset.type || 'image/jpeg';
+  const formData = new FormData();
+  formData.append('label', label);
+  formData.append('file', await readLocalFileAsBlob(asset.uri, type), name);
+  return request('/api/user-documents', { method: 'POST', body: formData, timeout: 60000 });
+}
+
+export async function getUserDocumentImageSource(documentId) {
+  if (!API_BASE) throw new Error('EXPO_PUBLIC_API_URL is not configured.');
+  const uri = `${API_BASE}/api/user-documents/${documentId}/file`;
+  const headers = {};
+  const token = await tokenProvider();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(uri, { headers });
+  if (response.status === 401) await unauthorizedHandler();
+  if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const contentType = response.headers.get('Content-Type')?.split(';')[0].trim() || 'image/jpeg';
+  return { uri: `data:${contentType};base64,${bytesToBase64(bytes)}` };
+}
+
 export const listPolicies = () => request('/api/policies');
 export const createPolicy = (policy) => request('/api/policies', json('POST', policy));
 export const createClaim = (claim) => request('/api/claims', json('POST', claim));
