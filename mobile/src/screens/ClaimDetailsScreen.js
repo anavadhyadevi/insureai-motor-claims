@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Image, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
-import { getClaimExplanation, getClaimTimeline } from '../data/apiClient';
+import { getClaimDocumentImageSource, getClaimExplanation, getClaimTimeline } from '../data/apiClient';
+import { getFindingBoxRect, getOrientedImageSize } from '../data/claimFindingOverlay';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 
 function displayStatus(finding) {
   if (finding.damage_status === 'confirmed') return 'Confirmed';
   if (finding.damage_status === 'possible') return 'Possible (sent for review)';
-  return 'Status unavailable';
+  return finding.label || 'Status unavailable';
 }
 
 function statusColor(finding) {
@@ -59,12 +60,82 @@ function formatDate(value) {
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
 }
 
+function groupPhotoFindings(findings = []) {
+  return findings.reduce((groups, finding) => {
+    if (!Number.isInteger(finding.document_id) || !Array.isArray(finding.box) || finding.box.length !== 4) {
+      return groups;
+    }
+    groups[finding.document_id] ||= [];
+    groups[finding.document_id].push(finding);
+    return groups;
+  }, {});
+}
+
+function FindingPhoto({ imageInfo, findings, colors }) {
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const metadata = imageInfo?.metadata;
+  if (!imageInfo?.source || !metadata || failed) return null;
+
+  const orientedSize = getOrientedImageSize(metadata.width, metadata.height, metadata.orientation);
+  if (!orientedSize) return null;
+
+  return (
+    <View style={styles.photoFinding}>
+      <View
+        style={[styles.photoFrame, { backgroundColor: colors.background }]}
+        onLayout={({ nativeEvent }) => setFrame(nativeEvent.layout)}
+      >
+        <Image
+          source={imageInfo.source}
+          style={StyleSheet.absoluteFillObject}
+          resizeMode="contain"
+          accessibilityLabel="Vehicle photo with damage finding locations"
+          onLoad={() => setImageLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+        {imageLoaded && findings.map((finding) => {
+          const rect = getFindingBoxRect(
+            finding.box, metadata.width, metadata.height,
+            frame.width, frame.height, metadata.orientation,
+          );
+          if (!rect) return null;
+          const confirmed = finding.damage_status === 'confirmed';
+          const status = displayStatus(finding);
+          return (
+            <View
+              key={finding.finding_id}
+              accessible
+              accessibilityLabel={`${finding.part || 'Vehicle part'}: ${finding.damage_type || 'Damage'}, ${status}`}
+              pointerEvents="none"
+              style={[
+                styles.findingBox,
+                {
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                  borderColor: confirmed ? Colors.success : Colors.warning,
+                  borderStyle: confirmed ? 'solid' : 'dashed',
+                },
+              ]}
+            />
+          );
+        })}
+      </View>
+      <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Boxes show where our model looked, not proof of damage.</Text>
+    </View>
+  );
+}
+
 export default function ClaimDetailsScreen({ route, navigation }) {
   const { colors, isDark } = useTheme();
   const { notifications, refreshNotifications } = useAuth();
   const { claimId } = route.params;
   const [explanation, setExplanation] = useState(null);
   const [timeline, setTimeline] = useState([]);
+  const [photoSources, setPhotoSources] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -75,6 +146,17 @@ export default function ClaimDetailsScreen({ route, navigation }) {
         if (active) {
           setExplanation(report);
           setTimeline(events);
+          setPhotoSources({});
+          const documentIds = Object.keys(groupPhotoFindings(report?.findings || []));
+          Promise.all(documentIds.map(async (documentId) => {
+            try {
+              return [documentId, await getClaimDocumentImageSource(claimId, documentId)];
+            } catch {
+              return [documentId, null];
+            }
+          })).then((entries) => {
+            if (active) setPhotoSources(Object.fromEntries(entries));
+          });
         }
       })
       .catch((requestError) => {
@@ -94,6 +176,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
     : [];
   const hasFinalDecision = ['Approved', 'Rejected', 'Documents requested']
     .includes(explanation?.decision?.outcome);
+  const photoFindings = groupPhotoFindings(explanation?.findings || []);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -146,6 +229,13 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           </View>
         )}
 
+        {typeof explanation?.what_would_change === 'string' && explanation.what_would_change.trim() ? (
+          <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>What could change this?</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>{explanation.what_would_change}</Text>
+          </View>
+        ) : null}
+
         {!hasFinalDecision && explanation?.coverage?.map((item, index) => (
           <View key={`coverage-${index}`} style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Coverage explanation</Text>
@@ -157,6 +247,14 @@ export default function ClaimDetailsScreen({ route, navigation }) {
 
         <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Damage findings</Text>
+          {Object.entries(photoFindings).map(([documentId, findings]) => (
+            <FindingPhoto
+              key={`photo-${documentId}`}
+              imageInfo={photoSources[documentId]}
+              findings={findings}
+              colors={colors}
+            />
+          ))}
           {explanation?.findings?.length ? explanation.findings.map((finding) => (
             <View key={finding.finding_id} style={[styles.finding, { borderBottomColor: colors.borderLight }]}>
               <Text style={[styles.findingTitle, { color: colors.text }]}>{finding.part} · {finding.damage_type}</Text>
@@ -202,6 +300,9 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: FontSize.md, fontWeight: '700', marginBottom: Spacing.md },
   body: { fontSize: FontSize.base, lineHeight: 22, marginBottom: Spacing.xs },
   finding: { borderBottomWidth: 1, paddingVertical: Spacing.md },
+  photoFinding: { marginBottom: Spacing.md },
+  photoFrame: { height: 230, width: '100%', overflow: 'hidden', borderRadius: Radius.md, position: 'relative' },
+  findingBox: { position: 'absolute', borderWidth: 2, backgroundColor: 'transparent' },
   findingTitle: { fontSize: FontSize.base, fontWeight: '600', marginBottom: Spacing.xs },
   detailLine: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 2 },
   timelineRow: { borderLeftWidth: 2, paddingLeft: Spacing.md, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },

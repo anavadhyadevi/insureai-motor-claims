@@ -1,3 +1,5 @@
+import { parseImageMetadata } from './claimFindingOverlay';
+
 const API_BASE = process.env.EXPO_PUBLIC_API_URL;
 
 let tokenProvider = async () => null;
@@ -67,6 +69,29 @@ export const listClaims = () => request('/api/claims');
 export const submitClaim = (claimId) => request(`/api/claims/${claimId}/submit`, { method: 'POST' });
 export const getClaimExplanation = (claimId) => request(`/api/claims/${claimId}/explanation`);
 export const getClaimTimeline = (claimId) => request(`/api/claims/${claimId}/timeline`);
+
+export async function getClaimDocumentImageSource(claimId, documentId) {
+  if (!API_BASE) throw new Error('EXPO_PUBLIC_API_URL is not configured.');
+  const uri = `${API_BASE}/api/claims/${claimId}/documents/${documentId}/file`;
+  const headers = {};
+  const token = await tokenProvider();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let metadata = null;
+  try {
+    const response = await fetch(uri, {
+      headers: { ...headers, Range: 'bytes=0-131071' },
+    });
+    if (response.status === 401) await unauthorizedHandler();
+    if (response.ok) {
+      metadata = parseImageMetadata(new Uint8Array(await response.arrayBuffer()));
+    }
+  } catch {
+    // Keep the authenticated image source available; the screen falls back to text if metadata fails.
+  }
+  return { source: { uri, headers }, metadata };
+}
+
 export const listNotifications = () => request('/api/notifications');
 export const markNotificationRead = (id) => request(`/api/notifications/${id}/read`, { method: 'POST' });
 
