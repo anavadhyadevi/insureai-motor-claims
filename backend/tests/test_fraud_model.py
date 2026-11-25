@@ -104,6 +104,8 @@ def test_claimant_submit_explanation_timeline_hide_fraud_fields(client, db_sessi
     assert "risk_level" not in combined
     assert "duplicate_flag" not in combined
     assert "duplicate_of" not in combined
+    assert "document_contents_verified" not in combined
+    assert "document contents not verified" not in combined
 
 
 def test_review_details_are_investigator_only_and_include_score(client, db_session):
@@ -123,3 +125,5 @@ def test_review_details_are_investigator_only_and_include_score(client, db_sessi
     response = client.get(f"/api/review/{c['claim_id']}/decision", headers=reviewer_headers)
     assert response.status_code == 200
     assert "fraud_score" in response.json()
+    assert response.json()["document_contents_verified"] is False
+    assert response.json()["document_contents_note"] == "Document contents not verified (extraction not connected)."

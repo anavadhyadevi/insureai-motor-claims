@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Spacing, Radius, FontSize, Fonts, Shadow } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
+import { scorePolicyAdvisor } from '../data/policyAdvisorScoring';
 
 const STEPS = [
   {
@@ -52,14 +53,42 @@ const STEPS = [
   },
 ];
 
-function getPolicyType({ priority }) {
-  return priority === 'budget' ? 'Third-Party Only' : 'Comprehensive';
+const PLAIN_ANSWER_LABELS = {
+  vehicleAge: {
+    'Brand new': 'brand-new vehicle',
+    '1 to 3 years': 'relatively new vehicle',
+    '3 to 5 years': 'moderately aged vehicle',
+    'Over 5 years': 'older vehicle',
+  },
+  usage: {
+    'Daily commute': 'daily commuting',
+    'Occasional drives': 'occasional drives',
+    'Long highway trips': 'long highway trips',
+    'Mostly parked': 'limited driving',
+  },
+  parking: {
+    'Private garage': 'secure garage parking',
+    'Apartment basement': 'basement parking',
+    'Open street': 'street parking',
+    'Office parking': 'office parking',
+  },
+};
+const PLAIN_COUNTERFACTUAL_AGE_LABELS = {
+  'Brand new': 'brand new',
+  '1 to 3 years': 'relatively new',
+  '3 to 5 years': 'moderately old',
+  'Over 5 years': 'older',
+};
+
+function getPlainAnswer(item) {
+  return PLAIN_ANSWER_LABELS[item.key]?.[item.answer] || item.answer;
 }
 
 function getRecommendation(answers) {
   const { vehicleAge, usage, parking, priority } = answers;
 
-  const policyType = getPolicyType(answers);
+  const scoring = scorePolicyAdvisor(answers, STEPS);
+  const policyType = scoring.winner;
   let policyReason = '';
   const addOns = [];
   const addOnReasons = {};
@@ -120,22 +149,9 @@ function getRecommendation(answers) {
     }
   }
 
-  // Re-run the policy selection rule for each valid one-answer change to find
-  // an actual counterfactual, rather than describing a hypothetical score.
-  const counterfactual = STEPS.flatMap((step) => step.options
-    .filter((option) => option.value !== answers[step.key])
-    .map((option) => ({
-      question: step.question.replace('?', ''),
-      answer: option.label,
-      changedPolicy: getPolicyType({ ...answers, [step.key]: option.value }),
-    })))
-    .find((candidate) => candidate.changedPolicy !== policyType);
-  const priorityLabel = STEPS.find((item) => item.key === 'priority').options.find((item) => item.value === priority).label;
-  const otherPolicy = policyType === 'Third-Party Only' ? 'Comprehensive' : 'Third-Party Only';
   return {
     policyType, policyReason, addOns, addOnReasons, estimateLow, estimateHigh,
-    policyExplanation: `You chose ${priorityLabel}, so this rule selects ${policyType}; ${otherPolicy} was not chosen for that priority.`,
-    counterfactual,
+    scoring,
   };
 }
 
@@ -145,6 +161,7 @@ export default function PolicyAdvisorScreen({ navigation }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [showResult, setShowResult] = useState(false);
+  const [showScoringDetails, setShowScoringDetails] = useState(false);
 
   const currentStep = STEPS[step];
   const progress = (step + 1) / (STEPS.length + 1);
@@ -161,6 +178,7 @@ export default function PolicyAdvisorScreen({ navigation }) {
 
   const goBack = () => {
     if (showResult) {
+      setShowScoringDetails(false);
       setShowResult(false);
     } else if (step > 0) {
       setStep(step - 1);
@@ -172,11 +190,19 @@ export default function PolicyAdvisorScreen({ navigation }) {
   const restart = () => {
     setStep(0);
     setAnswers({});
+    setShowScoringDetails(false);
     setShowResult(false);
   };
 
   if (showResult) {
     const rec = getRecommendation(answers);
+    const winningContributions = rec.scoring.contributions[rec.policyType];
+    const priorityAnswer = winningContributions.find((item) => item.key === 'priority')?.answer;
+    const advantageByKey = Object.fromEntries(rec.scoring.winnerAdvantages.map((item) => [item.key, item.points]));
+    const otherAnswers = winningContributions
+      .filter((item) => ['vehicleAge', 'usage', 'parking'].includes(item.key) && advantageByKey[item.key] > 0)
+      .sort((left, right) => advantageByKey[right.key] - advantageByKey[left.key])
+      .slice(0, 2);
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <StatusBar barStyle="light-content" />
@@ -193,9 +219,37 @@ export default function PolicyAdvisorScreen({ navigation }) {
               <Text style={styles.resultPolicyType}>{rec.policyType}</Text>
               <View style={[styles.addOnCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight, marginTop: Spacing.md }]}>
                 <Text style={[styles.addOnName, { color: colors.text, marginBottom: Spacing.sm }]}>Why this fits you</Text>
-                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginBottom: Spacing.xs }]}>{rec.policyExplanation}</Text>
-                {rec.counterfactual && <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>What would change this: {rec.counterfactual.changedPolicy} would be chosen if your priority were {rec.counterfactual.answer}.</Text>}
-                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Your answers about vehicle use and parking affected suggested add-ons only, not the policy type.</Text>
+                <Text style={[styles.addOnReason, { color: colors.textSecondary, marginBottom: Spacing.xs }]}>You said {priorityAnswer}, so we recommend {rec.policyType}.</Text>
+                {otherAnswers.length > 0 && (
+                  <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>
+                    {otherAnswers.length === 1
+                      ? `Your ${getPlainAnswer(otherAnswers[0])} also helped.`
+                      : `Your ${getPlainAnswer(otherAnswers[0])} and ${getPlainAnswer(otherAnswers[1])} also helped.`}
+                  </Text>
+                )}
+                {rec.scoring.counterfactual
+                  ? <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>If your {rec.scoring.counterfactual.label} were {rec.scoring.counterfactual.key === 'vehicleAge' ? PLAIN_COUNTERFACTUAL_AGE_LABELS[rec.scoring.counterfactual.answer] : rec.scoring.counterfactual.answer}, we'd recommend {rec.scoring.counterfactual.policy}.</Text>
+                  : <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>No single answer change would change our recommendation.</Text>}
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setShowScoringDetails((visible) => !visible)}
+                  style={{ flexDirection: 'row', alignItems: 'center', marginTop: Spacing.sm }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showScoringDetails }}
+                >
+                  <Text style={[styles.addOnReason, { color: colors.textSecondary, marginRight: Spacing.xs }]}>For reviewers: how was this calculated?</Text>
+                  <Ionicons name={showScoringDetails ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
+                </TouchableOpacity>
+                {showScoringDetails && (
+                  <View>
+                    <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Points by answer (Comprehensive / Third-Party Only):</Text>
+                    {winningContributions.map((item, index) => (
+                      <Text key={item.key} style={[styles.addOnReason, { color: colors.textSecondary }]}>{item.label}: {item.answer} (+{rec.scoring.contributions.Comprehensive[index].points} / +{rec.scoring.contributions['Third-Party Only'][index].points})</Text>
+                    ))}
+                    <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Scores: Comprehensive {rec.scoring.scores.Comprehensive}; Third-Party Only {rec.scoring.scores['Third-Party Only']}.</Text>
+                    <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>{rec.scoring.alternative} scored {rec.scoring.pointGap} points lower.</Text>
+                  </View>
+                )}
               </View>
               <View style={styles.estimateRow}>
                 <Text style={styles.estimateLabel}>{t('estimatedPremium')}</Text>

@@ -6,6 +6,12 @@ from fastapi import HTTPException, UploadFile
 from backend.config import settings
 
 ALLOWED_TYPES = {"claim_form", "fir", "rc", "repair_estimate", "invoice", "photo"}
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+
+def _size_limit_label(limit: int) -> str:
+    mib = 1024 * 1024
+    return f"{limit // mib} MB" if limit % mib == 0 else f"{limit} bytes"
 
 
 async def save_upload(claim_id: int, upload: UploadFile) -> Path:
@@ -15,8 +21,8 @@ async def save_upload(claim_id: int, upload: UploadFile) -> Path:
     contents = await upload.read()
     if not contents:
         raise HTTPException(422, "Uploaded file is empty")
-    if len(contents) > 20 * 1024 * 1024:
-        raise HTTPException(413, "File exceeds 20 MB limit")
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"File exceeds the {_size_limit_label(MAX_UPLOAD_BYTES)} upload limit")
     target.write_bytes(contents)
     return target
 
