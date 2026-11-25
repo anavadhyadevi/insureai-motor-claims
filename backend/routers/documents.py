@@ -38,7 +38,7 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
     document = ClaimDocument(claim_id=claim_id, doc_type=doc_type, file_path=str(path),
                              original_filename=original_filename, content_type=file.content_type,
                              image_hash=digest,
-                             extracted_fields=extraction.get("fields", {}))
+                             extracted_fields=extraction)
     db.add(document); db.flush()
     if doc_type == "photo":
         result = analyse(image)

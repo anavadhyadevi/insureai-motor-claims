@@ -25,6 +25,7 @@ function DetailCard({ title, children }) {
 export default function ClaimDetail({ token }) {
   const { id } = useParams();
   const [claim, setClaim] = useState(null);
+  const [policy, setPolicy] = useState(null);
   const [explanation, setExplanation] = useState(null);
   const [review, setReview] = useState(null);
   const [timeline, setTimeline] = useState([]);
@@ -48,6 +49,12 @@ export default function ClaimDetail({ token }) {
       if (explanationResult.status === 'rejected') throw explanationResult.reason;
       if (timelineResult.status === 'rejected') throw timelineResult.reason;
       setClaim(claimResult.value);
+      if (claimResult.value.policy_id != null) {
+        const policyResult = await apiRequest(`/api/policies/${claimResult.value.policy_id}`, token).catch(() => null);
+        setPolicy(policyResult);
+      } else {
+        setPolicy(null);
+      }
       setExplanation(explanationResult.value);
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
@@ -96,6 +103,7 @@ export default function ClaimDetail({ token }) {
 
   const documentInventory = explanation?.documents || { received: [], missing: REQUIRED_DOCUMENTS };
   const documentFiles = explanation?.document_files || [];
+  const extractedDocuments = explanation?.extracted_documents || [];
   const recommendation = review || explanation?.recommendation;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
   const isFinalDecision = claim.status === 'Approved' || claim.status === 'Rejected';
@@ -113,7 +121,7 @@ export default function ClaimDetail({ token }) {
       <div className="review-grid">
         <div className="review-column">
           <DetailCard title="Claim details">
-            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || '—'}</span></div>
+            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || policy?.vehicle_number || '—'}</span></div>
             <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</span></div>
             <div className="detail-row"><span className="detail-label">Incident date</span><span className="detail-value">{display(claim.incident_date)}</span></div>
             <div className="claim-description">{claim.incident_description || 'No incident description provided.'}</div>
@@ -139,6 +147,27 @@ export default function ClaimDetail({ token }) {
 
           <DetailCard title="Documents and photos">
             <ClaimFiles claimId={claim.claim_id} documents={documentFiles} token={token} />
+          </DetailCard>
+
+          <DetailCard title="Extracted document fields">
+            {extractedDocuments.some(document => Object.keys(document.extracted_fields?.fields || {}).length > 0
+              || document.extracted_fields?.note || document.extracted_fields?.text_layer_confidence != null) ? (
+              extractedDocuments.map(document => {
+                const extraction = document.extracted_fields || {};
+                const fields = extraction.fields || extraction;
+                const entries = Object.entries(fields).filter(([key]) => !["note", "text_layer_confidence"].includes(key));
+                if (!entries.length && !extraction.note) return null;
+                return <div className="document-extraction" key={document.document_id}>
+                  <h4>{formatDocument(document.doc_type)}</h4>
+                  {entries.map(([name, value]) => <div className="detail-row" key={name}>
+                    <span className="detail-label">{name.replaceAll('_', ' ')}</span>
+                    <span className="detail-value">{String(value)} <small className="text-muted">Extracted automatically, needs checking</small></span>
+                  </div>)}
+                  {extraction.text_layer_confidence != null && <p className="text-muted">Text-layer confidence: {extraction.text_layer_confidence}</p>}
+                  {extraction.note && <p className="text-muted">{extraction.note}</p>}
+                </div>;
+              })
+            ) : <p className="text-muted">No extracted fields are available.</p>}
           </DetailCard>
 
           <DetailCard title="Claim timeline">

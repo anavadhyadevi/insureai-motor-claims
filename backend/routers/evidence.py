@@ -14,6 +14,7 @@ from backend.services.privacy import (
 )
 from backend.services.decision import REQUIRED
 from backend.services.claim_xai import find_claim_counterfactual
+from backend.services.extraction import normalize_extracted_fields
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
@@ -80,6 +81,11 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
                              mimetypes.guess_type(document.original_filename or document.file_path)[0] or
                              "application/octet-stream"),
             "uploaded_at": document.uploaded_at,
+        } for document in documents]
+        result["extracted_documents"] = [{
+            "document_id": document.document_id,
+            "doc_type": document.doc_type,
+            "extracted_fields": normalize_extracted_fields(document.extracted_fields),
         } for document in documents]
         if claim.status in {"Approved", "Rejected"}:
             decision = db.scalar(select(Decision).where(Decision.claim_id == claim_id)

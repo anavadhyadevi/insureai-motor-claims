@@ -7,7 +7,6 @@ from copy import deepcopy
 from itertools import combinations
 from types import SimpleNamespace
 
-from backend.config import settings
 from backend.services.decision import REQUIRED, recommend
 
 
@@ -89,30 +88,5 @@ def find_claim_counterfactual(
         )
         if changed_route:
             return {"kind": "finding_confirmed", "route": changed_route}
-
-    # Confidence is only simulated at the existing cutoff. It is never exposed
-    # or represented as a value a claimant can directly change.
-    for document_index, document in enumerate(documents):
-        fields = getattr(document, "extracted_fields", None) or {}
-        for field_name, field_value in fields.items():
-            confidence = field_value.get("confidence") if isinstance(field_value, dict) else None
-            if confidence is None or confidence >= settings.field_confidence_cutoff:
-                continue
-            changed_documents = [_copy_document(item) for item in documents]
-            changed_fields = deepcopy(changed_documents[document_index].extracted_fields) or {}
-            changed_value = changed_fields.get(field_name)
-            if not isinstance(changed_value, dict):
-                continue
-            changed_value["confidence"] = settings.field_confidence_cutoff
-            changed_documents[document_index].extracted_fields = changed_fields
-            changed_route = _changed_route(
-                claim, changed_documents, findings, fraud, coverage, inconsistencies, current_route,
-            )
-            if changed_route:
-                return {
-                    "kind": "document_field_verified",
-                    "doc_type": document.doc_type,
-                    "route": changed_route,
-                }
 
     return None
