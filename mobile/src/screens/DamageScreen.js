@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base,
     paddingVertical: Spacing.md, gap: Spacing.sm,
   },
-  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   heroSection: { alignItems: 'center', marginBottom: Spacing.xl },
   heroIconContainer: { marginBottom: Spacing.lg },
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     width: 100, height: 100, borderRadius: 50, alignItems: 'center', justifyContent: 'center',
   },
   heroCarIcon: { position: 'absolute', bottom: 8, right: 8 },
-  heroTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm, textAlign: 'center' },
+  heroTitle: { fontSize: FontSize.xl, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.sm, textAlign: 'center' },
   heroDescription: { fontSize: FontSize.base, color: Colors.textSecondary, textAlign: 'center', lineHeight: 22, paddingHorizontal: Spacing.lg },
   actionsRow: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.xl },
   actionCard: {
@@ -158,12 +158,12 @@ const styles = StyleSheet.create({
     width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center',
     marginBottom: Spacing.md,
   },
-  actionTitle: { fontSize: FontSize.base, fontWeight: '700', color: Colors.text, marginBottom: 2 },
+  actionTitle: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.text, marginBottom: 2 },
   actionSubtitle: { fontSize: FontSize.sm, color: Colors.textSecondary },
   tipsCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, ...Shadow.sm,
   },
-  tipsTitle: { fontSize: FontSize.base, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
+  tipsTitle: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.md },
   tipRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md, gap: Spacing.md },
   tipIcon: {
     width: 32, height: 32, borderRadius: 16, backgroundColor: '#E8F5F3',
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
   },
   tipText: { fontSize: FontSize.base, color: Colors.textSecondary, flex: 1 },
   previewSection: { alignItems: 'center' },
-  previewTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text, marginBottom: Spacing.base, alignSelf: 'flex-start' },
+  previewTitle: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.base, alignSelf: 'flex-start' },
   imageContainer: {
     width: '100%', borderRadius: Radius.lg, overflow: 'hidden',
     marginBottom: Spacing.xl, ...Shadow.md,
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     paddingVertical: Spacing.base, gap: Spacing.sm,
   },
-  analyzeText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  analyzeText: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   retakeButton: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
     paddingVertical: Spacing.md,

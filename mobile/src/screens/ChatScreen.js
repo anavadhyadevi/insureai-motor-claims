@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { suggestedQuestions } from '../data/mockData';
 import { askRAG, ApiError } from '../data/apiClient';
 import { useTheme } from '../data/themeStore';
@@ -78,8 +78,9 @@ export default function ChatScreen() {
 
   const renderMessage = ({ item }) => {
     const isUser = item.sender === 'user';
-    const answerBlocks = isUser ? [] : formatAssistantText(item.text);
-    const sources = !isUser && Array.isArray(item.sources) ? item.sources.slice(0, 4) : [];
+    const assistantAnswer = isUser ? { blocks: [], sources: [] } : formatAssistantText(item.text, item.sources || []);
+    const answerBlocks = assistantAnswer.blocks;
+    const sources = assistantAnswer.sources;
     return (
       <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
         {!isUser && (
@@ -175,12 +176,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base,
     paddingVertical: Spacing.md, gap: Spacing.sm,
   },
-  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   headerBadge: {
     backgroundColor: Colors.secondary, borderRadius: Radius.sm,
     paddingHorizontal: Spacing.sm, paddingVertical: 2,
   },
-  headerBadgeText: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.white },
+  headerBadgeText: { fontSize: FontSize.xs, fontFamily: Fonts.bold, color: Colors.white },
   messageList: { padding: Spacing.base, paddingBottom: Spacing.sm },
   messageRow: { flexDirection: 'row', marginBottom: Spacing.md, alignItems: 'flex-end', maxWidth: '85%' },
   messageRowUser: { alignSelf: 'flex-end', flexDirection: 'row-reverse' },
@@ -199,16 +200,16 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white, borderBottomLeftRadius: 4,
     ...Shadow.sm,
   },
-  messageText: { fontSize: FontSize.base, lineHeight: 22, color: Colors.text },
+  messageText: { fontSize: FontSize.base, lineHeight: 22, color: Colors.text, fontFamily: Fonts.regular },
   userMessageText: { color: Colors.white },
   answerParagraph: { marginBottom: Spacing.sm },
   answerLastBlock: { marginBottom: 0 },
   answerBulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xs, gap: Spacing.xs },
   answerBulletText: { flex: 1 },
-  sourceMarker: { fontSize: FontSize.xs, lineHeight: 16, color: Colors.secondary, fontWeight: '700' },
+  sourceMarker: { fontSize: FontSize.xs, lineHeight: 16, color: Colors.secondary, fontFamily: Fonts.bold },
   sourcesBlock: { borderTopWidth: 1, marginTop: Spacing.xs, paddingTop: Spacing.sm },
-  sourcesTitle: { fontSize: FontSize.xs, fontWeight: '700', marginBottom: 2 },
-  sourceLine: { fontSize: FontSize.xs, lineHeight: 16 },
+  sourcesTitle: { fontSize: FontSize.xs, fontFamily: Fonts.bold, marginBottom: 2 },
+  sourceLine: { fontSize: FontSize.xs, lineHeight: 16, fontFamily: Fonts.regular },
   typingRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: Spacing.md },
   typingBubble: {
     flexDirection: 'row', backgroundColor: Colors.white, borderRadius: Radius.lg,
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
   },
   typingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.textLight },
   suggestionsContainer: { paddingHorizontal: Spacing.base, paddingBottom: Spacing.sm },
-  suggestionsTitle: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary, marginBottom: Spacing.sm },
+  suggestionsTitle: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.textSecondary, marginBottom: Spacing.sm },
   suggestionsScroll: { gap: Spacing.sm, paddingRight: Spacing.base },
   suggestionChip: {
     backgroundColor: Colors.white, borderRadius: Radius.xl, paddingHorizontal: Spacing.base,
@@ -233,6 +234,7 @@ const styles = StyleSheet.create({
     flex: 1, backgroundColor: Colors.background, borderRadius: Radius.xl,
     paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm,
     fontSize: FontSize.base, color: Colors.text, maxHeight: 100, minHeight: 40,
+    fontFamily: Fonts.regular,
   },
   sendButton: {
     width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.secondary,

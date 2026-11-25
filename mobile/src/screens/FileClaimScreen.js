@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Location from 'expo-location';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { createClaim, submitClaim, uploadDocument, uploadPhoto } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: { padding: Spacing.xs },
-  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.white, textAlign: 'center' },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white, textAlign: 'center' },
   stepBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: Spacing.xl, paddingVertical: Spacing.base,
@@ -527,10 +527,10 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   stepDotActive: { backgroundColor: Colors.secondary },
-  stepNum: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.textLight },
+  stepNum: { fontSize: FontSize.xs, fontFamily: Fonts.bold, color: Colors.textLight },
   stepNumActive: { color: Colors.white },
-  stepLabel: { fontSize: FontSize.xs, color: Colors.textLight, marginLeft: 4, fontWeight: '500' },
-  stepLabelActive: { color: Colors.secondary, fontWeight: '600' },
+  stepLabel: { fontSize: FontSize.xs, color: Colors.textLight, marginLeft: 4, fontFamily: Fonts.medium },
+  stepLabelActive: { color: Colors.secondary, fontFamily: Fonts.semibold },
   stepLine: {
     width: 20, height: 2, backgroundColor: Colors.borderLight, marginHorizontal: 4,
   },
@@ -540,9 +540,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     ...Shadow.sm,
   },
-  formTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.lg },
+  formTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.lg },
   fieldWrap: { marginBottom: Spacing.base, zIndex: 1 },
-  fieldLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text, marginBottom: Spacing.sm },
+  fieldLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text, marginBottom: Spacing.sm },
   textInput: {
     backgroundColor: Colors.background, borderRadius: Radius.md, borderWidth: 1,
     borderColor: Colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.md,
@@ -565,7 +565,7 @@ const styles = StyleSheet.create({
   dropdownItem: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.md },
   dropdownItemActive: { backgroundColor: Colors.secondary + '15' },
   dropdownText: { fontSize: FontSize.base, color: Colors.text },
-  dropdownTextActive: { color: Colors.secondaryDark, fontWeight: '600' },
+  dropdownTextActive: { color: Colors.secondaryDark, fontFamily: Fonts.semibold },
   btnRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.lg },
   nextBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
@@ -573,67 +573,67 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, gap: Spacing.sm,
     flex: 1, marginLeft: Spacing.sm,
   },
-  nextBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  nextBtnText: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.white },
   backStepBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border,
     paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, gap: Spacing.xs,
   },
-  backStepText: { fontSize: FontSize.base, color: Colors.textSecondary, fontWeight: '500' },
+  backStepText: { fontSize: FontSize.base, color: Colors.textSecondary, fontFamily: Fonts.medium },
   submitBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     backgroundColor: Colors.success, borderRadius: Radius.md,
     paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl, gap: Spacing.sm,
     flex: 1, marginLeft: Spacing.sm,
   },
-  submitBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  submitBtnText: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.white },
   photoActions: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.lg },
   photoBtn: { flex: 1, alignItems: 'center' },
   photoBtnGradient: {
     width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
-  photoBtnLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text },
+  photoBtnLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text },
   photoList: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg },
   photoChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: Colors.secondary + '15', paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm, borderRadius: Radius.full,
   },
-  photoChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontWeight: '500', maxWidth: 80 },
+  photoChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontFamily: Fonts.medium, maxWidth: 80 },
   documentButton: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm },
   documentButtonText: { flex: 1, fontSize: FontSize.sm },
   summaryCard: {
     backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.base,
     marginBottom: Spacing.md,
   },
-  summaryTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
+  summaryTitle: { fontSize: FontSize.sm, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.md },
   summaryRow: {
     flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm,
   },
   summaryLabel: { fontSize: FontSize.sm, color: Colors.textSecondary },
-  summaryValue: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text },
+  summaryValue: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text },
   successContainer: {
     flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xxl,
   },
   successIconWrap: { marginBottom: Spacing.lg },
-  successTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm },
+  successTitle: { fontSize: FontSize.xl, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.sm },
   successSubtitle: { fontSize: FontSize.base, color: Colors.textSecondary, textAlign: 'center', marginBottom: Spacing.sm },
   successNote: { fontSize: FontSize.sm, color: Colors.textLight, textAlign: 'center', marginBottom: Spacing.xl },
   successBtn: {
     backgroundColor: Colors.secondary, borderRadius: Radius.md,
     paddingVertical: Spacing.md, paddingHorizontal: Spacing.xxl, marginBottom: Spacing.md,
   },
-  successBtnText: { fontSize: FontSize.base, fontWeight: '700', color: Colors.white },
+  successBtnText: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.white },
   goBackBtn: { paddingVertical: Spacing.sm },
   goBackText: { fontSize: FontSize.base, color: Colors.textSecondary },
-  claimIdText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.secondary, marginBottom: Spacing.sm },
+  claimIdText: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.secondary, marginBottom: Spacing.sm },
   fraudCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.base,
     borderWidth: 1, marginBottom: Spacing.md, width: '100%', ...Shadow.sm,
   },
   fraudHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
-  fraudTitle: { fontSize: FontSize.base, fontWeight: '700' },
+  fraudTitle: { fontSize: FontSize.base, fontFamily: Fonts.bold },
   fraudFactors: { marginTop: Spacing.xs },
   fraudFactor: { fontSize: FontSize.sm, color: Colors.textSecondary, marginBottom: 4, lineHeight: 18 },
 });

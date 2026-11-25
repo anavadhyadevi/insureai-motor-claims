@@ -70,6 +70,31 @@ export const submitClaim = (claimId) => request(`/api/claims/${claimId}/submit`,
 export const getClaimExplanation = (claimId) => request(`/api/claims/${claimId}/explanation`);
 export const getClaimTimeline = (claimId) => request(`/api/claims/${claimId}/timeline`);
 
+function bytesToBase64(bytes) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const encoded = [];
+  for (let start = 0; start < bytes.length; start += 12288) {
+    const end = Math.min(start + 12288, bytes.length);
+    const chunk = [];
+    for (let index = start; index < end; index += 3) {
+      const first = bytes[index];
+      const hasSecond = index + 1 < bytes.length;
+      const hasThird = index + 2 < bytes.length;
+      const second = hasSecond ? bytes[index + 1] : 0;
+      const third = hasThird ? bytes[index + 2] : 0;
+      const value = (first << 16) | (second << 8) | third;
+      chunk.push(
+        alphabet[(value >> 18) & 63],
+        alphabet[(value >> 12) & 63],
+        hasSecond ? alphabet[(value >> 6) & 63] : '=',
+        hasThird ? alphabet[value & 63] : '=',
+      );
+    }
+    encoded.push(chunk.join(''));
+  }
+  return encoded.join('');
+}
+
 export async function getClaimDocumentImageSource(claimId, documentId) {
   if (!API_BASE) throw new Error('EXPO_PUBLIC_API_URL is not configured.');
   const uri = `${API_BASE}/api/claims/${claimId}/documents/${documentId}/file`;
@@ -79,18 +104,19 @@ export async function getClaimDocumentImageSource(claimId, documentId) {
 
   let metadata = null;
   try {
-    const response = await fetch(uri, {
-      headers: { ...headers, Range: 'bytes=0-131071' },
-    });
-    console.info('Claim photo HTTP status:', response.status);
+    const response = await fetch(uri, { headers });
     if (response.status === 401) await unauthorizedHandler();
-    if (response.ok) {
-      metadata = parseImageMetadata(new Uint8Array(await response.arrayBuffer()));
-    }
+    if (!response.ok) return { source: null, metadata: null };
+
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    metadata = parseImageMetadata(bytes);
+    const contentType = response.headers.get('Content-Type')?.split(';')[0].trim() || 'image/jpeg';
+    const uriData = `data:${contentType};base64,${bytesToBase64(bytes)}`;
+    return { source: { uri: uriData }, metadata };
   } catch {
-    // Keep the authenticated image source available; the screen falls back to text if metadata fails.
+    // A failed authenticated fetch leaves the screen's visible fallback in place.
   }
-  return { source: { uri, headers }, metadata };
+  return { source: null, metadata };
 }
 
 export const listNotifications = () => request('/api/notifications');

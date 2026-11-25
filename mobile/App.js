@@ -12,9 +12,10 @@ import { useFonts,
 import AppNavigator from './src/navigation/AppNavigator';
 import { I18nProvider } from './src/data/i18n';
 import { ThemeProvider, useTheme } from './src/data/themeStore';
+import { Fonts } from './src/theme/colors';
 
 function applyDefaultFont() {
-  const defaultFont = { fontFamily: 'Poppins_400Regular' };
+  const defaultFont = { fontFamily: Fonts.regular };
   if (!Text.defaultProps) Text.defaultProps = {};
   Text.defaultProps.style = [defaultFont, Text.defaultProps.style];
   if (!TextInput.defaultProps) TextInput.defaultProps = {};

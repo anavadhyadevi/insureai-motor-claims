@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
+import { Colors, FontSize, Radius, Shadow, Spacing, Fonts } from '../theme/colors';
 import { createPolicy } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
@@ -129,14 +129,14 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontWeight: '700' },
+  title: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base },
   field: { marginBottom: Spacing.md },
-  label: { fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.xs },
+  label: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, marginBottom: Spacing.xs },
   input: { height: 50, borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.md, fontSize: FontSize.base },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 0 },
   error: { fontSize: FontSize.sm, marginBottom: Spacing.sm },
   saveBtn: { backgroundColor: Colors.secondary, borderRadius: Radius.xl, paddingVertical: Spacing.base, alignItems: 'center', marginTop: Spacing.sm },
-  saveText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
+  saveText: { color: Colors.white, fontSize: FontSize.md, fontFamily: Fonts.bold },
 });

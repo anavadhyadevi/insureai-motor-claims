@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -132,14 +132,14 @@ const styles = StyleSheet.create({
   },
   headerContent: {},
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md },
-  logoText: { fontSize: FontSize.lg, fontWeight: '800', color: Colors.white },
-  headerTitle: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.white },
+  logoText: { fontSize: FontSize.lg, fontFamily: Fonts.extrabold, color: Colors.white },
+  headerTitle: { fontSize: FontSize.xxl, fontFamily: Fonts.extrabold, color: Colors.white },
   headerSubtitle: { fontSize: FontSize.base, color: 'rgba(255,255,255,0.6)', marginTop: Spacing.xs },
   formArea: { flex: 1 },
   formContent: { padding: Spacing.xl, paddingTop: Spacing.lg },
 
   quickLabel: {
-    fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary,
+    fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.textSecondary,
     textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm,
   },
   quickCard: {
@@ -151,8 +151,8 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22,
     justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md,
   },
-  quickAvatarText: { color: Colors.white, fontSize: FontSize.base, fontWeight: '700' },
-  quickName: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text },
+  quickAvatarText: { color: Colors.white, fontSize: FontSize.base, fontFamily: Fonts.bold },
+  quickName: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text },
   quickTag: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 1 },
 
   divider: { flexDirection: 'row', alignItems: 'center', marginVertical: Spacing.lg },
@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   errorText: { fontSize: FontSize.sm, color: Colors.error, flex: 1 },
 
   inputGroup: { marginBottom: Spacing.lg },
-  inputLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text, marginBottom: Spacing.sm },
+  inputLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text, marginBottom: Spacing.sm },
   inputContainer: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white,
     borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.border,
@@ -180,8 +180,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.secondary, borderRadius: Radius.xl,
     paddingVertical: Spacing.base, alignItems: 'center', marginBottom: Spacing.xl,
   },
-  loginBtnText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  loginBtnText: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   registerRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingBottom: Spacing.xxl },
   registerText: { fontSize: FontSize.base, color: Colors.textSecondary },
-  registerLink: { fontSize: FontSize.base, fontWeight: '700', color: Colors.secondary },
+  registerLink: { fontSize: FontSize.base, fontFamily: Fonts.bold, color: Colors.secondary },
 });

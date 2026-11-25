@@ -6,7 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { analyseImage } from '../data/apiClient';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backButton: { padding: Spacing.xs },
-  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: Colors.white, textAlign: 'center' },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white, textAlign: 'center' },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   loadingContainer: {
     flex: 1, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center',
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   loadingIconBg: {
     width: 110, height: 110, borderRadius: 55, alignItems: 'center', justifyContent: 'center',
   },
-  loadingTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text, marginTop: Spacing.lg },
+  loadingTitle: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.lg },
   loadingSubtitle: { fontSize: FontSize.base, color: Colors.textSecondary, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 22 },
   imageCard: {
     borderRadius: Radius.lg, overflow: 'hidden', marginBottom: Spacing.base, ...Shadow.md,
@@ -240,22 +240,22 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.md, ...Shadow.sm,
   },
-  reportTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.base },
+  reportTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.base },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md },
   infoLabel: { fontSize: FontSize.base, color: Colors.textSecondary },
-  infoValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text, flex: 1, textAlign: 'right' },
+  infoValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text, flex: 1, textAlign: 'right' },
   costText: { color: Colors.primary, fontSize: FontSize.md },
   severityBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: Radius.full,
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs,
   },
   severityDot: { width: 8, height: 8, borderRadius: 4 },
-  severityText: { fontSize: FontSize.sm, fontWeight: '600' },
+  severityText: { fontSize: FontSize.sm, fontFamily: Fonts.semibold },
   partsCard: {
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.md, ...Shadow.sm,
   },
-  sectionTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
+  sectionTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.md },
   partRow: {
     flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md,
     paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.borderLight,
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.background,
     alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md,
   },
-  partName: { flex: 1, fontSize: FontSize.base, fontWeight: '500', color: Colors.text },
+  partName: { flex: 1, fontSize: FontSize.base, fontFamily: Fonts.medium, color: Colors.text },
   partDetails: { flex: 1 },
   partMeta: { fontSize: FontSize.xs, marginTop: 2 },
   recommendCard: {
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl, ...Shadow.sm,
   },
   recommendHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md },
-  recommendTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  recommendTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
   recommendText: { fontSize: FontSize.base, color: Colors.textSecondary, lineHeight: 22, marginBottom: Spacing.md },
   depreciationNote: {
     flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     paddingVertical: Spacing.base, gap: Spacing.sm,
   },
-  claimButtonText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  claimButtonText: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   retryButton: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: Spacing.sm, paddingVertical: Spacing.md,

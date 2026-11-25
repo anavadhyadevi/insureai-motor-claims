@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
   skipText: {
     fontSize: FontSize.base,
     color: Colors.textSecondary,
-    fontWeight: '600',
+    fontFamily: Fonts.semibold,
   },
   slide: {
     alignItems: 'center',
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   slideTitle: {
     fontSize: FontSize.xl,
-    fontWeight: '800',
+    fontFamily: Fonts.extrabold,
     color: Colors.text,
     textAlign: 'center',
     marginBottom: Spacing.md,
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   },
   nextBtnText: {
     fontSize: FontSize.md,
-    fontWeight: '700',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
 });

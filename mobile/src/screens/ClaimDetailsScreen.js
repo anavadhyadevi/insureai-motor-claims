@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
+import { Colors, FontSize, Radius, Shadow, Spacing, Fonts } from '../theme/colors';
 import { getClaimDocumentImageSource, getClaimExplanation, getClaimTimeline } from '../data/apiClient';
 import { getFindingBoxRect, getOrientedImageSize } from '../data/claimFindingOverlay';
 import { useAuth } from '../data/authStore';
@@ -98,7 +98,7 @@ function FindingPhoto({ imageInfo, findings, colors, imageSourcesLoaded }) {
       >
         <Image
           source={imageInfo.source}
-          style={StyleSheet.absoluteFillObject}
+          style={styles.photoImage}
           resizeMode="contain"
           accessibilityLabel="Vehicle photo with damage finding locations"
           onLoad={({ nativeEvent }) => {
@@ -108,7 +108,10 @@ function FindingPhoto({ imageInfo, findings, colors, imageSourcesLoaded }) {
               setImageDimensions({ width, height, orientation: 1 });
             }
           }}
-          onError={() => setFailed(true)}
+          onError={({ nativeEvent }) => {
+            console.error(nativeEvent.error || 'Photo image failed to load');
+            setFailed(true);
+          }}
         />
         {imageLoaded && metadata && findings.map((finding) => {
           const rect = getFindingBoxRect(
@@ -223,11 +226,11 @@ export default function ClaimDetailsScreen({ route, navigation }) {
                 ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text>
                 : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No written reason was provided. The system&apos;s assessment is shown below.</Text>)
               : null}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontWeight: '600' }]}>How the system assessed your claim</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How the system assessed your claim</Text>
             {explanation.system_assessment?.length
               ? explanation.system_assessment.map((item, index) => <Text key={`assessment-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>• {item}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No additional system assessment is available.</Text>}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontWeight: '600' }]}>What we looked at</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>What we looked at</Text>
             {explanation.findings?.length
               ? explanation.findings.map((finding) => <Text key={`decision-finding-${finding.finding_id}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>{finding.part || 'Vehicle part'} · {finding.damage_type || 'Damage'} · {displayStatus(finding)}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No damage findings are available.</Text>}
@@ -315,19 +318,20 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontWeight: '700' },
+  title: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   claimId: { fontSize: FontSize.sm, marginBottom: Spacing.md },
   loading: { marginVertical: Spacing.xl },
   error: { fontSize: FontSize.sm, marginBottom: Spacing.md },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base, marginBottom: Spacing.md },
-  sectionTitle: { fontSize: FontSize.md, fontWeight: '700', marginBottom: Spacing.md },
+  sectionTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, marginBottom: Spacing.md },
   body: { fontSize: FontSize.base, lineHeight: 22, marginBottom: Spacing.xs },
   finding: { borderBottomWidth: 1, paddingVertical: Spacing.md },
   photoFinding: { marginBottom: Spacing.md },
   photoFrame: { height: 230, width: '100%', overflow: 'hidden', borderRadius: Radius.md, position: 'relative' },
+  photoImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
   findingBox: { position: 'absolute', borderWidth: 2, backgroundColor: 'transparent' },
-  findingTitle: { fontSize: FontSize.base, fontWeight: '600', marginBottom: Spacing.xs },
+  findingTitle: { fontSize: FontSize.base, fontFamily: Fonts.semibold, marginBottom: Spacing.xs },
   detailLine: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 2 },
   notificationRow: { marginBottom: Spacing.sm },
   timelineRow: { borderLeftWidth: 2, paddingLeft: Spacing.md, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },

@@ -55,7 +55,7 @@ def _groq_answer(prompt: str) -> str:
         response = Groq(api_key=settings.groq_api_key).chat.completions.create(
             model=settings.groq_model,
             messages=[
-                {"role": "system", "content": "Answer in plain text without markdown or asterisks. Be concise: at most 5 short sentences or 4 short bullet lines starting with '- '. Keep citations as [Source N]."},
+                {"role": "system", "content": "Answer in plain text without markdown or asterisks. Start with one direct sentence that answers the question. Then give up to 5 short lines beginning with '- ' covering the specifics from the context (limits, conditions, exclusions). Keep [Source N] citations. If the context only partly answers, say what it does cover and what it does not."},
                 {"role": "user", "content": prompt},
             ],
             max_tokens=1024,
@@ -103,7 +103,7 @@ def ask(question: str) -> dict:
         return {"answer": "Policy index unavailable. Please try again later.", "sources": []}
 
     try:
-        result = retriever.answer(question, llm_fn=_groq_answer)
+        result = retriever.answer(question, llm_fn=_groq_answer, k=8)
         return {"answer": result["answer"],
                 "sources": _display_sources(retriever, result.get("sources", []))}
     except _ProviderNotConfigured:

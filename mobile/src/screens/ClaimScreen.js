@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { claimSteps, claimRejectionReasons } from '../data/mockData';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -181,13 +181,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: Spacing.base, paddingVertical: Spacing.md,
   },
-  headerTitle: { fontSize: FontSize.md, fontWeight: '700', color: '#FFF' },
+  headerTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: '#FFF' },
   fileBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: Colors.secondary, borderRadius: Radius.sm,
     paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs + 2,
   },
-  fileBtnText: { fontSize: FontSize.xs, fontWeight: '700', color: '#FFF' },
+  fileBtnText: { fontSize: FontSize.xs, fontFamily: Fonts.bold, color: '#FFF' },
   tabBar: {
     flexDirection: 'row', borderBottomWidth: 1,
   },
@@ -196,14 +196,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2, borderBottomColor: 'transparent',
   },
   tabActive: { borderBottomColor: Colors.secondary },
-  tabText: { fontSize: FontSize.sm, fontWeight: '600' },
+  tabText: { fontSize: FontSize.sm, fontFamily: Fonts.semibold },
   tabTextActive: { color: Colors.secondary },
   content: { padding: Spacing.base },
   introCard: {
     borderRadius: Radius.md, padding: Spacing.lg, marginBottom: Spacing.md,
     borderWidth: 1,
   },
-  introTitle: { fontSize: FontSize.base, fontWeight: '700', marginBottom: 4 },
+  introTitle: { fontSize: FontSize.base, fontFamily: Fonts.bold, marginBottom: 4 },
   introDesc: { fontSize: FontSize.sm, lineHeight: 20 },
   stepCard: {
     borderRadius: Radius.md, padding: Spacing.base, marginBottom: Spacing.sm,
@@ -215,9 +215,9 @@ const styles = StyleSheet.create({
     marginRight: Spacing.md,
   },
   stepNumActive: { backgroundColor: Colors.secondary },
-  stepNumText: { fontSize: FontSize.sm, fontWeight: '700', color: '#FFF' },
+  stepNumText: { fontSize: FontSize.sm, fontFamily: Fonts.bold, color: '#FFF' },
   stepBody: { flex: 1 },
-  stepTitle: { fontSize: FontSize.base, fontWeight: '600', lineHeight: 28 },
+  stepTitle: { fontSize: FontSize.base, fontFamily: Fonts.semibold, lineHeight: 28 },
   stepExpanded: { marginTop: Spacing.sm },
   stepDesc: { fontSize: FontSize.sm, lineHeight: 22 },
   warningBox: {
@@ -229,10 +229,10 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md, padding: Spacing.lg, marginTop: Spacing.sm,
     borderWidth: 1, ...Shadow.sm,
   },
-  sectionLabel: { fontSize: FontSize.base, fontWeight: '700', marginBottom: Spacing.md },
+  sectionLabel: { fontSize: FontSize.base, fontFamily: Fonts.bold, marginBottom: Spacing.md },
   timelineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   timelineItem: { alignItems: 'center', flex: 1 },
-  timelineNum: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.secondary },
+  timelineNum: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.secondary },
   timelineDaysLabel: { fontSize: FontSize.xs, marginTop: -2 },
   timelineLabel: { fontSize: FontSize.xs, marginTop: 4, textAlign: 'center' },
   card: {
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   rejRow: { paddingBottom: Spacing.md, marginBottom: Spacing.md, borderBottomWidth: 1 },
   rejInfo: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.xs },
   rejReason: { fontSize: FontSize.sm, flex: 1, marginRight: Spacing.sm },
-  rejPct: { fontSize: FontSize.sm, fontWeight: '700' },
+  rejPct: { fontSize: FontSize.sm, fontFamily: Fonts.bold },
   rejBarBg: { height: 6, borderRadius: 3, overflow: 'hidden' },
   rejBarFill: { height: '100%', borderRadius: 3 },
   tipRow: {
