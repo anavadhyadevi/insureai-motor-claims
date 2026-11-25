@@ -102,6 +102,37 @@ def test_photo_upload_persists_authoritative_findings(client, db_session, monkey
     assert doc.image_hash and finding.damage_status == "possible" and finding.needs_review is True
 
 
+def test_document_upload_validates_category_empty_body_and_size(client, monkeypatch, tmp_path):
+    import backend.services.storage as storage
+
+    token = register(client, "upload-validation@example.com")
+    p = policy(client, token, "UPLOAD-VALIDATION")
+    c = claim(client, token, p["policy_id"])
+    monkeypatch.setattr(storage.settings, "upload_dir", tmp_path)
+    monkeypatch.setattr(storage, "MAX_UPLOAD_BYTES", 8)
+
+    invalid_type = client.post(
+        f"/api/claims/{c['claim_id']}/documents", headers=headers(token),
+        data={"doc_type": "not_allowed"}, files={"file": ("document.pdf", b"data", "application/pdf")},
+    )
+    assert invalid_type.status_code == 422
+    assert "Unsupported doc_type" in invalid_type.json()["detail"]
+
+    empty = client.post(
+        f"/api/claims/{c['claim_id']}/documents", headers=headers(token),
+        data={"doc_type": "claim_form"}, files={"file": ("empty.pdf", b"", "application/pdf")},
+    )
+    assert empty.status_code == 422
+    assert "empty" in empty.json()["detail"].casefold()
+
+    oversized = client.post(
+        f"/api/claims/{c['claim_id']}/documents", headers=headers(token),
+        data={"doc_type": "claim_form"}, files={"file": ("large.pdf", b"123456789", "application/pdf")},
+    )
+    assert oversized.status_code == 413
+    assert "8 bytes" in oversized.json()["detail"]
+
+
 def test_legacy_claim_submit_requires_auth_and_owned_policy(client):
     assert client.post("/api/claims/submit?policyNumber=anything").status_code == 401
     token = register(client)
@@ -142,12 +173,18 @@ def test_investigator_role_and_override_reason(client, db_session):
     assert client.get("/api/review/queue", headers=headers(investigator_token)).status_code == 200
     submitted = client.post(f"/api/claims/{c['claim_id']}/submit", headers=headers(investigator_token))
     assert submitted.status_code == 200 and submitted.json()["route"] == "request_documents"
+    recommendation = client.get(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token))
+    assert recommendation.status_code == 200
+    assert recommendation.json()["document_contents_verified"] is False
+    assert recommendation.json()["document_contents_note"] == "Document contents not verified (extraction not connected)."
     missing_reason = client.post(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token),
                                  json={"decision": "approve"})
     assert missing_reason.status_code == 422
     decision = client.post(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token),
                            json={"decision": "approve", "reason": "Manual review accepted."})
     assert decision.status_code == 200 and decision.json()["overrides_ai"] is True
+    assert decision.json()["document_contents_verified"] is False
+    assert decision.json()["document_contents_note"] == "Document contents not verified (extraction not connected)."
     assert db_session.scalar(select(AuditLog).where(AuditLog.action == "recommendation_created")) is not None
     assert db_session.scalar(select(AuditLog).where(AuditLog.action == "human_decision")).details["overrides_ai"] is True
 

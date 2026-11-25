@@ -82,6 +82,52 @@ def claimant_findings(findings: list[dict]) -> list[dict]:
     return safe_findings
 
 
+def claimant_findings_with_geometry(findings: list[dict]) -> list[dict]:
+    """Return claimant-safe finding labels plus coordinates needed for photo overlays."""
+    safe = claimant_findings(findings)
+    for result, finding in zip(safe, findings):
+        document_id = finding.get("document_id")
+        box = finding.get("box")
+        if isinstance(document_id, int):
+            result["document_id"] = document_id
+        if (isinstance(box, list) and len(box) == 4
+                and all(isinstance(value, (int, float)) for value in box)):
+            result["box"] = box
+    return safe
+
+
+def claimant_counterfactual(candidate: dict | None) -> str | None:
+    """Allowlist the simulation to one short, non-sensitive claimant message."""
+    if not isinstance(candidate, dict):
+        return None
+
+    route_messages = {
+        "request_documents": "we would still need more documents.",
+        "human_review": "your claim would move to investigator review.",
+        "proceed": "the checks would allow your claim to move to further assessment.",
+    }
+    route_message = route_messages.get(candidate.get("route"))
+    if route_message is None:
+        return None
+
+    kind = candidate.get("kind")
+    if kind == "missing_documents":
+        labels = [DOCUMENT_LABELS.get(doc_type) for doc_type in candidate.get("documents", [])]
+        labels = [label for label in labels if label]
+        if not labels:
+            return None
+        document_text = ", ".join(labels)
+        return f"If we receive {document_text}, {route_message}"
+    if kind == "finding_confirmed":
+        return f"If a clearer photo helps confirm a damage finding, {route_message}"
+    if kind == "document_field_verified":
+        document_label = DOCUMENT_LABELS.get(candidate.get("doc_type"))
+        if not document_label:
+            return None
+        return f"If the details on your {document_label} can be verified, {route_message}"
+    return None
+
+
 def claimant_timeline(rows: list[dict]) -> list[dict]:
     safe_rows = []
     recommendation_seen = False

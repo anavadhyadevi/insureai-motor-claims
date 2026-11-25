@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
@@ -62,13 +62,18 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Check your details', 'Enter your name, a valid email, and a password with at least 8 characters.');
       return;
     }
+    const cleanPhone = phone.trim();
+    if (cleanPhone && !/^(?:\d{10,15}|\+\d{9,14})$/.test(cleanPhone)) {
+      Alert.alert('Check your phone number', 'Use 10 to 15 characters of digits with an optional leading +.');
+      return;
+    }
     if (password !== confirmPassword) {
       Alert.alert('Passwords do not match', 'Re-enter the same password in both password fields.');
       return;
     }
     setSubmitting(true);
     try {
-      await registerAccount(fullName, email, password);
+      await registerAccount(fullName, email, password, cleanPhone);
     } catch (error) {
       Alert.alert('Unable to create account', error.message || 'Please try again.');
     } finally {
@@ -197,7 +202,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: FontSize.xxl,
-    fontWeight: '800',
+    fontFamily: Fonts.extrabold,
     color: Colors.white,
   },
   headerSubtitle: {
@@ -217,7 +222,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: FontSize.sm,
-    fontWeight: '600',
+    fontFamily: Fonts.semibold,
     color: Colors.text,
     marginBottom: Spacing.sm,
   },
@@ -272,7 +277,7 @@ const styles = StyleSheet.create({
   },
   termsLink: {
     color: Colors.secondary,
-    fontWeight: '600',
+    fontFamily: Fonts.semibold,
   },
   registerBtn: {
     backgroundColor: Colors.secondary,
@@ -286,7 +291,7 @@ const styles = StyleSheet.create({
   },
   registerBtnText: {
     fontSize: FontSize.md,
-    fontWeight: '700',
+    fontFamily: Fonts.bold,
     color: Colors.white,
   },
   loginRow: {
@@ -301,7 +306,7 @@ const styles = StyleSheet.create({
   },
   loginLink: {
     fontSize: FontSize.base,
-    fontWeight: '700',
+    fontFamily: Fonts.bold,
     color: Colors.secondary,
   },
 });

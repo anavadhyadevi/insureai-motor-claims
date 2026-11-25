@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState,
 import * as SecureStore from 'expo-secure-store';
 import {
   configureApiAuth, getMe, listClaims, listPolicies, login as apiLogin,
+  updateMe as apiUpdateMe,
   listNotifications, register as apiRegister,
 } from './apiClient';
 
@@ -128,9 +129,15 @@ export function AuthProvider({ children }) {
     await applySession(await apiLogin({ email: email.trim(), password }));
   }, [applySession]);
 
-  const register = useCallback(async (name, email, password) => {
-    await applySession(await apiRegister({ name: name.trim(), email: email.trim(), password }));
+  const register = useCallback(async (name, email, password, phone) => {
+    await applySession(await apiRegister({ name: name.trim(), email: email.trim(), password, phone: phone?.trim() || null }));
   }, [applySession]);
+
+  const updateProfile = useCallback(async (profile) => {
+    const updated = await apiUpdateMe(profile);
+    setUser(normalizeUser(updated));
+    return updated;
+  }, []);
 
   const logout = useCallback(() => clearSession(false), [clearSession]);
 
@@ -173,9 +180,9 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     user, vehicles, policies, claims, notifications, setNotifications, refreshNotifications, markNotificationReadLocal,
-    login, register, logout, addVehicle, refreshPolicies, refreshClaims,
+    login, register, updateProfile, logout, addVehicle, refreshPolicies, refreshClaims,
     isLoggedIn: !!token && !!user, token, loading, mustLogin,
-  }), [user, vehicles, policies, claims, notifications, login, register, logout, addVehicle,
+  }), [user, vehicles, policies, claims, notifications, login, register, updateProfile, logout, addVehicle,
     refreshPolicies, refreshClaims, refreshNotifications, markNotificationReadLocal, token, loading, mustLogin]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

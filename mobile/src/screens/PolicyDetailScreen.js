@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { policyTypes } from '../data/mockData';
 import { useAuth } from '../data/authStore';
@@ -109,7 +109,7 @@ export default function PolicyDetailScreen({ route, navigation }) {
               <Text style={styles.detailPolicyNum}>{policy.policyNumber}</Text>
               <View style={[styles.statusBadge, { backgroundColor: policy.status === 'active' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)', alignSelf: 'flex-start', marginTop: Spacing.sm }]}>
                 <View style={[styles.statusDot, { backgroundColor: policy.status === 'active' ? Colors.success : Colors.error }]} />
-                <Text style={{ color: policy.status === 'active' ? Colors.success : Colors.error, fontSize: FontSize.xs, fontWeight: '600' }}>{policy.status === 'active' ? 'Active' : 'Expired'}</Text>
+                <Text style={{ color: policy.status === 'active' ? Colors.success : Colors.error, fontSize: FontSize.xs, fontFamily: Fonts.semibold }}>{policy.status === 'active' ? 'Active' : 'Expired'}</Text>
               </View>
             </View>
           </SafeAreaView>
@@ -203,47 +203,47 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm },
   backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  navTitle: { fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
+  navTitle: { fontSize: FontSize.md, fontFamily: Fonts.semibold, color: Colors.text },
   scrollContent: { paddingHorizontal: Spacing.base },
   detailHeader: { paddingBottom: Spacing.xxl },
   detailHeroContent: { paddingHorizontal: Spacing.base, paddingTop: Spacing.md },
-  detailInsurer: { color: Colors.white, fontSize: FontSize.xl, fontWeight: '700' },
+  detailInsurer: { color: Colors.white, fontSize: FontSize.xl, fontFamily: Fonts.bold },
   detailPolicyNum: { color: 'rgba(255,255,255,0.7)', fontSize: FontSize.sm, marginTop: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full, gap: 5 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   detailBody: { marginTop: -Spacing.md, paddingHorizontal: Spacing.base },
   infoCard: { backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.borderLight },
   infoCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: Spacing.sm },
-  infoCardTitle: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary },
-  infoCardValue: { fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
+  infoCardTitle: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  infoCardValue: { fontSize: FontSize.md, fontFamily: Fonts.semibold, color: Colors.text },
   keyInfoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.md },
   keyInfoItem: { width: '48%', backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight },
-  keyInfoValue: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginTop: Spacing.xs },
+  keyInfoValue: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.xs },
   keyInfoLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dateLabel: { fontSize: FontSize.xs, color: Colors.textLight },
-  dateValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text, marginTop: 2 },
-  sectionLabel: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm, marginTop: Spacing.md },
+  dateValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text, marginTop: 2 },
+  sectionLabel: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.sm, marginTop: Spacing.md },
   coverageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.sm },
   coverageBorder: { borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   coverageLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  coverageName: { fontSize: FontSize.sm, color: Colors.text, fontWeight: '500' },
+  coverageName: { fontSize: FontSize.sm, color: Colors.text, fontFamily: Fonts.medium },
   coverageLimit: { fontSize: FontSize.sm, color: Colors.textSecondary },
   addOnsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: Spacing.xl },
   addOnChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.secondary + '12', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.full },
-  addOnChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontWeight: '500' },
+  addOnChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontFamily: Fonts.medium },
   actionsRow: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.md, borderRadius: Radius.md, gap: 8 },
   actionOutline: { borderWidth: 1.5, borderColor: Colors.primary },
   actionFilled: { backgroundColor: Colors.secondary },
-  actionOutlineText: { fontSize: FontSize.base, fontWeight: '600', color: Colors.primary },
-  actionFilledText: { fontSize: FontSize.base, fontWeight: '600', color: Colors.white },
+  actionOutlineText: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.primary },
+  actionFilledText: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.white },
   typeHero: { alignItems: 'center', paddingVertical: Spacing.xxl, borderRadius: Radius.xl, marginBottom: Spacing.lg },
-  typeHeroTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginTop: Spacing.md },
+  typeHeroTitle: { fontSize: FontSize.xl, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.md },
   typeHeroSub: { fontSize: FontSize.base, color: Colors.textSecondary, marginTop: 4 },
   typeDesc: { fontSize: FontSize.base, color: Colors.textSecondary, lineHeight: 24, marginBottom: Spacing.xl },
   featureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: Spacing.sm },
   featureText: { fontSize: FontSize.base, color: Colors.text, flex: 1, lineHeight: 22 },
   ctaBtn: { backgroundColor: Colors.secondary, paddingVertical: Spacing.md, borderRadius: Radius.md, alignItems: 'center', marginTop: Spacing.xxl },
-  ctaBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '600' },
+  ctaBtnText: { color: Colors.white, fontSize: FontSize.md, fontFamily: Fonts.semibold },
 });

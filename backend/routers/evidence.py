@@ -6,13 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import AuditLog, ClaimDocument, CoverageResult, DamageFinding, Decision, Recommendation, User
+from backend.models import AuditLog, ClaimDocument, CoverageResult, DamageFinding, Decision, FraudResult, Recommendation, User
 from backend.security import current_user, owned_claim
 from backend.services.privacy import (
-    claimant_findings, claimant_recommendation, claimant_system_assessment,
+    claimant_counterfactual, claimant_findings_with_geometry, claimant_recommendation, claimant_system_assessment,
     claimant_timeline, COVERAGE_TEXT,
 )
 from backend.services.decision import REQUIRED
+from backend.services.claim_xai import find_claim_counterfactual
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
@@ -21,7 +22,8 @@ router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 def explanation(claim_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     claim = owned_claim(claim_id, user, db)
     rec = db.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id).order_by(Recommendation.created_at.desc()))
-    coverage = db.scalars(select(CoverageResult).where(CoverageResult.claim_id == claim_id)).all()
+    coverage = db.scalars(select(CoverageResult).where(CoverageResult.claim_id == claim_id)
+                          .order_by(CoverageResult.result_id)).all()
     findings = db.scalars(select(DamageFinding).where(DamageFinding.claim_id == claim_id)).all()
     recommendation = None
     if rec is not None:
@@ -36,7 +38,11 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
     if user.role == "claimant":
         coverage_rows = [{**row, "coverage_status": COVERAGE_TEXT, "explanation": COVERAGE_TEXT}
                          for row in coverage_rows]
-        finding_rows = claimant_findings(finding_rows)
+        geometry_rows = [
+            {**row, "document_id": finding.document_id, "box": finding.box}
+            for row, finding in zip(finding_rows, findings)
+        ]
+        finding_rows = claimant_findings_with_geometry(geometry_rows)
     result = {"claim_id": claim_id, "recommendation": recommendation,
               "coverage": coverage_rows, "findings": finding_rows}
     documents = db.scalars(select(ClaimDocument).where(ClaimDocument.claim_id == claim_id)).all()
@@ -55,6 +61,16 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
                                  else ["Contact your insurer for help with your claim."])
         result["system_assessment"] = claimant_system_assessment(
             rec.evidence if rec is not None else [], finding_rows)
+        result["what_would_change"] = None
+        if rec is not None and claim.status not in {"Approved", "Rejected"}:
+            fraud = db.scalar(select(FraudResult).where(FraudResult.claim_id == claim_id)
+                              .order_by(FraudResult.checked_at.desc(), FraudResult.result_id.desc()))
+            latest_coverage = coverage[-1] if coverage else None
+            candidate = find_claim_counterfactual(
+                claim, documents, findings, fraud, latest_coverage,
+                getattr(fraud, "inconsistencies", None), expected_route=rec.route,
+            )
+            result["what_would_change"] = claimant_counterfactual(candidate)
     elif user.role in {"investigator", "admin"}:
         result["document_files"] = [{
             "document_id": document.document_id,

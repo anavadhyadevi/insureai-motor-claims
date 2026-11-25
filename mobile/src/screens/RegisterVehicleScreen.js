@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useAuth } from '../data/authStore';
 import { useI18n } from '../data/i18n';
@@ -85,7 +85,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
                 style={[styles.dropdownItem, i < options.length - 1 && [styles.dropdownBorder, { borderBottomColor: colors.border }]]}
                 onPress={() => { onSelect(opt); setShow(false); }}
               >
-                <Text style={[styles.dropdownText, { color: colors.text }, opt === value && { color: Colors.secondary, fontWeight: '600' }]}>
+                <Text style={[styles.dropdownText, { color: colors.text }, opt === value && { color: Colors.secondary, fontFamily: Fonts.semibold }]}>
                   {opt}
                 </Text>
                 {opt === value && <Ionicons name="checkmark" size={18} color={Colors.secondary} />}
@@ -234,12 +234,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(59,130,246,0.15)',
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
   },
-  headerTitle: { fontSize: FontSize.xxl, fontWeight: '800', color: Colors.white },
+  headerTitle: { fontSize: FontSize.xxl, fontFamily: Fonts.extrabold, color: Colors.white },
   headerSubtitle: { fontSize: FontSize.base, color: 'rgba(255,255,255,0.6)', marginTop: Spacing.xs },
   formArea: { flex: 1 },
   formContent: { padding: Spacing.xl, paddingTop: Spacing.lg },
   inputGroup: { marginBottom: Spacing.base, zIndex: 1 },
-  inputLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text, marginBottom: Spacing.sm },
+  inputLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text, marginBottom: Spacing.sm },
   inputContainer: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: Colors.white, borderRadius: Radius.md,
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.base, gap: Spacing.sm, marginTop: Spacing.lg,
   },
   submitBtnDisabled: { opacity: 0.5 },
-  submitBtnText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
+  submitBtnText: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
   skipBtn: { alignItems: 'center', paddingVertical: Spacing.base },
-  skipText: { fontSize: FontSize.base, color: Colors.textSecondary, fontWeight: '600' },
+  skipText: { fontSize: FontSize.base, color: Colors.textSecondary, fontFamily: Fonts.semibold },
 });

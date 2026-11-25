@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 import { policyTypes } from '../data/mockData';
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
   },
   backBtn: { padding: Spacing.xs },
-  headerTitle: { flex: 1, fontSize: FontSize.md, fontWeight: '700', color: '#FFF', textAlign: 'center' },
+  headerTitle: { flex: 1, fontSize: FontSize.md, fontFamily: Fonts.bold, color: '#FFF', textAlign: 'center' },
   content: { padding: Spacing.base },
   headerRow: {
     flexDirection: 'row', borderRadius: Radius.md, padding: Spacing.md,
@@ -143,15 +143,15 @@ const styles = StyleSheet.create({
   labelCol: { flex: 1.2, justifyContent: 'center' },
   valueCol: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   colIcon: { width: 32, height: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  colHeader: { fontSize: FontSize.xs, fontWeight: '600' },
-  colName: { fontSize: FontSize.xs, fontWeight: '700', textAlign: 'center' },
+  colHeader: { fontSize: FontSize.xs, fontFamily: Fonts.semibold },
+  colName: { fontSize: FontSize.xs, fontFamily: Fonts.bold, textAlign: 'center' },
   row: {
     flexDirection: 'row', paddingVertical: Spacing.md, paddingHorizontal: Spacing.md,
     borderBottomWidth: 1,
   },
-  rowLabel: { fontSize: FontSize.sm, fontWeight: '500' },
+  rowLabel: { fontSize: FontSize.sm, fontFamily: Fonts.medium },
   cellText: { fontSize: FontSize.xs, textAlign: 'center', lineHeight: 16 },
-  sectionTitle: { fontSize: FontSize.lg, fontWeight: '700', marginTop: Spacing.xl, marginBottom: Spacing.md },
+  sectionTitle: { fontSize: FontSize.lg, fontFamily: Fonts.bold, marginTop: Spacing.xl, marginBottom: Spacing.md },
   typeCard: {
     borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.md,
     borderWidth: 1,
@@ -161,10 +161,10 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md, borderBottomWidth: 1,
   },
   typeIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
-  typeName: { fontSize: FontSize.md, fontWeight: '700' },
+  typeName: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   typeSub: { fontSize: FontSize.sm, marginTop: 2 },
   typeDesc: { fontSize: FontSize.sm, lineHeight: 20, marginBottom: Spacing.md },
-  miniLabel: { fontSize: FontSize.sm, fontWeight: '700', marginBottom: Spacing.sm },
+  miniLabel: { fontSize: FontSize.sm, fontFamily: Fonts.bold, marginBottom: Spacing.sm },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: 6 },
   featureText: { fontSize: FontSize.sm, flex: 1 },
 });

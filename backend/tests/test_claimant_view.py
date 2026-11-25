@@ -67,8 +67,15 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     assert finding["part"] == "Bumper" and finding["damage_type"] == "scratch"
     assert finding["severity"] == "minor" and finding["label"] == "Possible (sent for review)"
     assert finding["damage_status"] == "possible"
+    assert finding["document_id"] == document.document_id
+    assert finding["box"] == [0, 0, 1, 1]
     assert "needs_review" not in finding
     assert "confidence" not in finding
+    assert explanation["what_would_change"] == (
+        "If we receive Claim form, FIR, RC, Repair estimate, your claim would move to investigator review."
+    )
+    assert "document_contents_verified" not in explanation
+    assert "document contents not verified" not in str(explanation).casefold()
     assert explanation["system_assessment"] == [
         "We could not automatically verify your documents.",
         "We could not yet confirm coverage against your policy wording.",

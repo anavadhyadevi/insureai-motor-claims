@@ -5,7 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useAuth } from '../data/authStore';
 import { useI18n } from '../data/i18n';
@@ -164,35 +164,35 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  title: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.secondary + '15', alignItems: 'center', justifyContent: 'center' },
   content: { paddingHorizontal: Spacing.base },
   vehicleCard: { borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.lg, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.borderLight },
   cardHeader: { padding: Spacing.lg },
   cardHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  vehicleNickname: { color: Colors.white, fontSize: FontSize.xl, fontWeight: '700' },
+  vehicleNickname: { color: Colors.white, fontSize: FontSize.xl, fontFamily: Fonts.bold },
   vehicleModel: { color: 'rgba(255,255,255,0.7)', fontSize: FontSize.base, marginTop: 4 },
   vehicleIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(0,191,166,0.12)', alignItems: 'center', justifyContent: 'center' },
   regRow: { marginTop: Spacing.md },
   regBadge: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.15)', paddingHorizontal: 14, paddingVertical: 6, borderRadius: Radius.sm, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
-  regText: { color: Colors.white, fontSize: FontSize.sm, fontWeight: '700', letterSpacing: 1 },
+  regText: { color: Colors.white, fontSize: FontSize.sm, fontFamily: Fonts.bold, letterSpacing: 1 },
   cardBody: { padding: Spacing.lg },
   detailGrid: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: Spacing.lg },
   detailItem: { alignItems: 'center', gap: 4 },
   detailLabel: { fontSize: FontSize.xs, color: Colors.textLight },
-  detailValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text },
+  detailValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text },
   insuranceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.md },
   insuranceLeft: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   insuranceIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  insuranceLabel: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.text },
+  insuranceLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.text },
   insuranceSub: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 1 },
   actionRow: { flexDirection: 'row', gap: Spacing.sm },
   actionBtnOutline: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: Spacing.sm + 2, borderRadius: Radius.md, borderWidth: 1.5, borderColor: Colors.primary + '30' },
-  actionTextOutline: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.primary },
+  actionTextOutline: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.primary },
   actionBtnFilled: { flex: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: Spacing.sm + 2, borderRadius: Radius.md, backgroundColor: Colors.secondary },
-  actionTextFilled: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.white },
+  actionTextFilled: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.white },
   addCard: { alignItems: 'center', backgroundColor: Colors.white, borderRadius: Radius.xl, padding: Spacing.xxl, borderWidth: 2, borderColor: Colors.secondary + '30', borderStyle: 'dashed' },
   addCardIcon: { marginBottom: Spacing.sm },
-  addCardTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  addCardTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
   addCardSub: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 4, textAlign: 'center' },
 });

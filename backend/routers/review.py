@@ -13,6 +13,10 @@ router = APIRouter(prefix="/api/review", tags=["review"])
 
 
 DECIDABLE_STATUSES = {"Submitted", "Under review", "Documents requested"}
+DOCUMENT_CONTENTS_NOT_VERIFIED = {
+    "document_contents_verified": False,
+    "document_contents_note": "Document contents not verified (extraction not connected).",
+}
 
 
 def _refuse_decision(db: Session, claim: Claim, decision: str):
@@ -97,7 +101,8 @@ def get_recommendation(claim_id: int, user: User = Depends(require_roles("invest
             "risk_level": level, "priority": level == "High",
             "duplicate_flag": fraud.duplicate_flag if fraud else None,
             "duplicate_of": fraud.duplicate_of if fraud else None,
-            "model_version": fraud.model_version if fraud else None}
+            "model_version": fraud.model_version if fraud else None,
+            **DOCUMENT_CONTENTS_NOT_VERIFIED}
 
 
 @router.post("/{claim_id}/decision")
@@ -135,4 +140,4 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
                         message=f"Your claim status is now {status}.", is_read=False))
     db.commit()
     return {"decision_id": decision.decision_id, "claim_id": claim_id, "status": status,
-            "overrides_ai": override}
+            "overrides_ai": override, **DOCUMENT_CONTENTS_NOT_VERIFIED}

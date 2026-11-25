@@ -28,3 +28,12 @@ def ensure_claim_document_metadata_columns():
             connection.execute(text("ALTER TABLE claim_documents ADD COLUMN original_filename TEXT"))
         if "content_type" not in columns:
             connection.execute(text("ALTER TABLE claim_documents ADD COLUMN content_type VARCHAR(255)"))
+
+
+def ensure_user_phone_column(database_engine=engine):
+    """Add phone to legacy user tables after backing up the SQLite database file."""
+    # Back up backend/insureai.db before running this migration against an existing database.
+    with database_engine.begin() as connection:
+        columns = {column["name"] for column in inspect(connection).get_columns("users")}
+        if "phone" not in columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN phone VARCHAR(30)"))

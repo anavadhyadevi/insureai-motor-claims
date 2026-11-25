@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
+import { Colors, FontSize, Radius, Shadow, Spacing, Fonts } from '../theme/colors';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 
@@ -118,22 +118,22 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontWeight: '700' },
+  title: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   claimCard: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base, marginBottom: Spacing.md },
   claimTop: { flexDirection: 'row', alignItems: 'center' },
   claimTitleWrap: { flex: 1, marginRight: Spacing.sm },
-  claimTitle: { fontSize: FontSize.md, fontWeight: '700' },
+  claimTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   policyName: { fontSize: FontSize.sm, marginTop: Spacing.xs },
   vehicle: { fontSize: FontSize.sm, marginTop: Spacing.xs },
   claimBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: Spacing.md },
   statusBadge: { borderRadius: Radius.full, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs },
-  statusText: { fontSize: FontSize.xs, fontWeight: '600' },
+  statusText: { fontSize: FontSize.xs, fontFamily: Fonts.semibold },
   date: { fontSize: FontSize.sm },
   messageState: { alignItems: 'center', paddingTop: 72, paddingHorizontal: Spacing.base },
   messageCard: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base, marginBottom: Spacing.md },
-  emptyTitle: { fontSize: FontSize.lg, fontWeight: '700', marginTop: Spacing.lg },
+  emptyTitle: { fontSize: FontSize.lg, fontFamily: Fonts.bold, marginTop: Spacing.lg },
   message: { fontSize: FontSize.base, textAlign: 'center', marginTop: Spacing.sm, lineHeight: 22 },
   retryButton: { alignSelf: 'center', marginTop: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.md, backgroundColor: Colors.primary },
-  retryText: { color: Colors.white, fontSize: FontSize.sm, fontWeight: '600' },
+  retryText: { color: Colors.white, fontSize: FontSize.sm, fontFamily: Fonts.semibold },
 });

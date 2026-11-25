@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Image, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
-import { getClaimExplanation, getClaimTimeline } from '../data/apiClient';
+import { Colors, FontSize, Radius, Shadow, Spacing, Fonts } from '../theme/colors';
+import { getClaimDocumentImageSource, getClaimExplanation, getClaimTimeline } from '../data/apiClient';
+import { getFindingBoxRect, getOrientedImageSize } from '../data/claimFindingOverlay';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 
 function displayStatus(finding) {
   if (finding.damage_status === 'confirmed') return 'Confirmed';
   if (finding.damage_status === 'possible') return 'Possible (sent for review)';
-  return 'Status unavailable';
+  return finding.label || 'Status unavailable';
 }
 
 function statusColor(finding) {
@@ -24,7 +25,7 @@ function statusColor(finding) {
 const DOCUMENT_NAMES = {
   claim_form: 'Claim form',
   fir: 'FIR',
-  rc: 'RC',
+  rc: 'Registration certificate',
   repair_estimate: 'Repair estimate',
   invoice: 'Invoice',
   photo: 'Photo',
@@ -55,8 +56,95 @@ function uniqueMessages(messages) {
 
 function formatDate(value) {
   if (!value) return '—';
-  const parsed = new Date(value);
+  const timestamp = typeof value === 'string' && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+    ? `${value}Z`
+    : value;
+  const parsed = new Date(timestamp);
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
+}
+
+function groupPhotoFindings(findings = []) {
+  return findings.reduce((groups, finding) => {
+    if (!Number.isInteger(finding.document_id) || !Array.isArray(finding.box) || finding.box.length !== 4) {
+      return groups;
+    }
+    groups[finding.document_id] ||= [];
+    groups[finding.document_id].push(finding);
+    return groups;
+  }, {});
+}
+
+function FindingPhoto({ imageInfo, findings, colors, imageSourcesLoaded }) {
+  const [frame, setFrame] = useState({ width: 0, height: 0 });
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageDimensions, setImageDimensions] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const metadata = imageInfo?.metadata || imageDimensions;
+  if (failed || (!imageInfo?.source && imageSourcesLoaded)) {
+    return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
+  }
+  if (!imageInfo?.source) return null;
+  if (imageLoaded && !metadata) return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
+  const orientedSize = metadata
+    ? getOrientedImageSize(metadata.width, metadata.height, metadata.orientation)
+    : null;
+  if (metadata && !orientedSize) return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
+
+  return (
+    <View style={styles.photoFinding}>
+      <View
+        style={[styles.photoFrame, { backgroundColor: colors.background }]}
+        onLayout={({ nativeEvent }) => setFrame(nativeEvent.layout)}
+      >
+        <Image
+          source={imageInfo.source}
+          style={styles.photoImage}
+          resizeMode="contain"
+          accessibilityLabel="Vehicle photo with damage finding locations"
+          onLoad={({ nativeEvent }) => {
+            setImageLoaded(true);
+            const { width, height } = nativeEvent.source || {};
+            if (!imageInfo.metadata && width > 0 && height > 0) {
+              setImageDimensions({ width, height, orientation: 1 });
+            }
+          }}
+          onError={({ nativeEvent }) => {
+            console.error(nativeEvent.error || 'Photo image failed to load');
+            setFailed(true);
+          }}
+        />
+        {imageLoaded && metadata && findings.map((finding) => {
+          const rect = getFindingBoxRect(
+            finding.box, metadata.width, metadata.height,
+            frame.width, frame.height, metadata.orientation,
+          );
+          if (!rect) return null;
+          const confirmed = finding.damage_status === 'confirmed';
+          const status = displayStatus(finding);
+          return (
+            <View
+              key={finding.finding_id}
+              accessible
+              accessibilityLabel={`${finding.part || 'Vehicle part'}: ${finding.damage_type || 'Damage'}, ${status}`}
+              pointerEvents="none"
+              style={[
+                styles.findingBox,
+                {
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                  borderColor: confirmed ? Colors.success : Colors.warning,
+                  borderStyle: confirmed ? 'solid' : 'dashed',
+                },
+              ]}
+            />
+          );
+        })}
+      </View>
+      <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Boxes show where our model looked, not proof of damage.</Text>
+    </View>
+  );
 }
 
 export default function ClaimDetailsScreen({ route, navigation }) {
@@ -65,6 +153,8 @@ export default function ClaimDetailsScreen({ route, navigation }) {
   const { claimId } = route.params;
   const [explanation, setExplanation] = useState(null);
   const [timeline, setTimeline] = useState([]);
+  const [photoSources, setPhotoSources] = useState({});
+  const [photoSourcesLoaded, setPhotoSourcesLoaded] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -75,6 +165,21 @@ export default function ClaimDetailsScreen({ route, navigation }) {
         if (active) {
           setExplanation(report);
           setTimeline(events);
+          setPhotoSources({});
+          setPhotoSourcesLoaded(false);
+          const documentIds = Object.keys(groupPhotoFindings(report?.findings || []));
+          Promise.all(documentIds.map(async (documentId) => {
+            try {
+              return [documentId, await getClaimDocumentImageSource(claimId, documentId)];
+            } catch {
+              return [documentId, null];
+            }
+          })).then((entries) => {
+            if (active) {
+              setPhotoSources(Object.fromEntries(entries));
+              setPhotoSourcesLoaded(true);
+            }
+          });
         }
       })
       .catch((requestError) => {
@@ -94,6 +199,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
     : [];
   const hasFinalDecision = ['Approved', 'Rejected', 'Documents requested']
     .includes(explanation?.decision?.outcome);
+  const photoFindings = groupPhotoFindings(explanation?.findings || []);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -120,11 +226,11 @@ export default function ClaimDetailsScreen({ route, navigation }) {
                 ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text>
                 : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No written reason was provided. The system&apos;s assessment is shown below.</Text>)
               : null}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontWeight: '600' }]}>How the system assessed your claim</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How the system assessed your claim</Text>
             {explanation.system_assessment?.length
               ? explanation.system_assessment.map((item, index) => <Text key={`assessment-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>• {item}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No additional system assessment is available.</Text>}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontWeight: '600' }]}>What we looked at</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>What we looked at</Text>
             {explanation.findings?.length
               ? explanation.findings.map((finding) => <Text key={`decision-finding-${finding.finding_id}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>{finding.part || 'Vehicle part'} · {finding.damage_type || 'Damage'} · {displayStatus(finding)}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No damage findings are available.</Text>}
@@ -146,6 +252,13 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           </View>
         )}
 
+        {typeof explanation?.what_would_change === 'string' && explanation.what_would_change.trim() ? (
+          <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>What could change this?</Text>
+            <Text style={[styles.body, { color: colors.textSecondary }]}>{explanation.what_would_change}</Text>
+          </View>
+        ) : null}
+
         {!hasFinalDecision && explanation?.coverage?.map((item, index) => (
           <View key={`coverage-${index}`} style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Coverage explanation</Text>
@@ -166,12 +279,24 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           )) : (
             <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading findings…' : 'No damage findings are available for this claim.'}</Text>
           )}
+          {Object.entries(photoFindings).map(([documentId, findings]) => (
+            <FindingPhoto
+              key={`photo-${documentId}`}
+              imageInfo={photoSources[documentId]}
+              findings={findings}
+              colors={colors}
+              imageSourcesLoaded={photoSourcesLoaded}
+            />
+          ))}
         </View>
 
         <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Notifications</Text>
           {claimNotifications.length ? claimNotifications.map((item) => (
-            <Text key={item.id} style={[styles.detailLine, { color: colors.textSecondary }]}>{item.message}</Text>
+            <View key={item.id} style={styles.notificationRow}>
+              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{item.message}</Text>
+              {(item.created_at || item.date) ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{formatDate(item.created_at || item.date)}</Text> : null}
+            </View>
           )) : <Text style={[styles.body, { color: colors.textSecondary }]}>No claim notifications yet.</Text>}
         </View>
 
@@ -193,16 +318,21 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontWeight: '700' },
+  title: { fontSize: FontSize.md, fontFamily: Fonts.bold },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   claimId: { fontSize: FontSize.sm, marginBottom: Spacing.md },
   loading: { marginVertical: Spacing.xl },
   error: { fontSize: FontSize.sm, marginBottom: Spacing.md },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base, marginBottom: Spacing.md },
-  sectionTitle: { fontSize: FontSize.md, fontWeight: '700', marginBottom: Spacing.md },
+  sectionTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, marginBottom: Spacing.md },
   body: { fontSize: FontSize.base, lineHeight: 22, marginBottom: Spacing.xs },
   finding: { borderBottomWidth: 1, paddingVertical: Spacing.md },
-  findingTitle: { fontSize: FontSize.base, fontWeight: '600', marginBottom: Spacing.xs },
+  photoFinding: { marginBottom: Spacing.md },
+  photoFrame: { height: 230, width: '100%', overflow: 'hidden', borderRadius: Radius.md, position: 'relative' },
+  photoImage: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+  findingBox: { position: 'absolute', borderWidth: 2, backgroundColor: 'transparent' },
+  findingTitle: { fontSize: FontSize.base, fontFamily: Fonts.semibold, marginBottom: Spacing.xs },
   detailLine: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 2 },
+  notificationRow: { marginBottom: Spacing.sm },
   timelineRow: { borderLeftWidth: 2, paddingLeft: Spacing.md, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },
 });
