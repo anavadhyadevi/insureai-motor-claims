@@ -25,6 +25,7 @@ function DetailCard({ title, children }) {
 export default function ClaimDetail({ token }) {
   const { id } = useParams();
   const [claim, setClaim] = useState(null);
+  const [policy, setPolicy] = useState(null);
   const [explanation, setExplanation] = useState(null);
   const [review, setReview] = useState(null);
   const [timeline, setTimeline] = useState([]);
@@ -48,6 +49,12 @@ export default function ClaimDetail({ token }) {
       if (explanationResult.status === 'rejected') throw explanationResult.reason;
       if (timelineResult.status === 'rejected') throw timelineResult.reason;
       setClaim(claimResult.value);
+      if (claimResult.value.policy_id != null) {
+        const policyResult = await apiRequest(`/api/policies/${claimResult.value.policy_id}`, token).catch(() => null);
+        setPolicy(policyResult);
+      } else {
+        setPolicy(null);
+      }
       setExplanation(explanationResult.value);
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
@@ -114,7 +121,7 @@ export default function ClaimDetail({ token }) {
       <div className="review-grid">
         <div className="review-column">
           <DetailCard title="Claim details">
-            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || '—'}</span></div>
+            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || policy?.vehicle_number || '—'}</span></div>
             <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</span></div>
             <div className="detail-row"><span className="detail-label">Incident date</span><span className="detail-value">{display(claim.incident_date)}</span></div>
             <div className="claim-description">{claim.incident_description || 'No incident description provided.'}</div>

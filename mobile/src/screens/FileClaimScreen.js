@@ -40,6 +40,7 @@ const initialForm = {
   vehicleCategory: '',
   basePolicy: '',
   accidentDate: '',
+  claimedAmount: '',
   accidentArea: '',
   fault: '',
   description: '',
@@ -94,6 +95,7 @@ export default function FileClaimScreen({ navigation }) {
   const [location, setLocation] = useState(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [dateError, setDateError] = useState('');
+  const [amountError, setAmountError] = useState('');
   const uploadedAssets = useRef(new Set());
   const claimIdRef = useRef(null);
   const discardPromptOpen = useRef(false);
@@ -109,6 +111,15 @@ export default function FileClaimScreen({ navigation }) {
     const message = validateDates({ incidentDate: form.accidentDate, validFrom: selectedPolicy?.valid_from || selectedPolicy?.startDate, validTo: selectedPolicy?.valid_to || selectedPolicy?.endDate, today: localDateString(new Date()) });
     setDateError(message);
     return !message;
+  };
+  const validateClaimedAmount = () => {
+    const amount = Number(form.claimedAmount.trim());
+    if (!form.claimedAmount.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setAmountError('Enter a claimed amount greater than 0.');
+      return false;
+    }
+    setAmountError('');
+    return true;
   };
 
   const hasEnteredData = Object.keys(initialForm).some((field) => form[field] !== pristineForm.current[field])
@@ -214,6 +225,7 @@ export default function FileClaimScreen({ navigation }) {
       return;
     }
     if (!validateIncident(true)) return;
+    if (!validateClaimedAmount()) return;
     if (!form.description.trim()) {
       Alert.alert('Add incident details', 'Describe what happened before submitting the claim.');
       return;
@@ -229,7 +241,7 @@ export default function FileClaimScreen({ navigation }) {
           incident_description: form.description.trim(),
           incident_latitude: coords.latitude,
           incident_longitude: coords.longitude,
-          claimed_amount: 0,
+          claimed_amount: Number(form.claimedAmount.trim()),
         });
         currentClaimId = created.claim_id;
         claimIdRef.current = currentClaimId;
@@ -395,6 +407,18 @@ export default function FileClaimScreen({ navigation }) {
                 {!!dateError && <Text style={[styles.dateError, { color: '#c62828' }]}>{dateError}</Text>}
               </View>
               <View style={styles.fieldWrap}>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Claimed amount (INR)</Text>
+                <TextInput
+                  style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
+                  placeholder="Enter amount"
+                  placeholderTextColor={colors.textLight}
+                  value={form.claimedAmount}
+                  onChangeText={value => { set('claimedAmount', value); setAmountError(''); }}
+                  keyboardType="decimal-pad"
+                />
+                {!!amountError && <Text style={[styles.dateError, { color: '#c62828' }]}>{amountError}</Text>}
+              </View>
+              <View style={styles.fieldWrap}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('description')}</Text>
                 <TextInput
                   style={[styles.textInput, styles.textArea, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
@@ -412,7 +436,7 @@ export default function FileClaimScreen({ navigation }) {
                   <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
                   <Text style={[styles.backStepText, { color: colors.textSecondary }]}>Back</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.nextBtn} onPress={() => { if (validateIncident(true)) setStep(3); }}>
+                <TouchableOpacity style={styles.nextBtn} onPress={() => { if (validateIncident(true) && validateClaimedAmount()) setStep(3); }}>
                   <Text style={styles.nextBtnText}>Next</Text>
                   <Ionicons name="arrow-forward" size={18} color={Colors.white} />
                 </TouchableOpacity>
