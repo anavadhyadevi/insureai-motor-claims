@@ -232,3 +232,4 @@ data/rag/index/
 ml/03_fraud_model/catboost_info/
 backend/private_uploads/
 backend/insureai.db
+test_docs/

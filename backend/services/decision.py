@@ -1,4 +1,3 @@
-from backend.config import settings
 from backend.services.fraud import risk_level
 
 REQUIRED = {"claim_form", "fir", "rc", "repair_estimate", "photo"}
@@ -36,15 +35,8 @@ def recommend(claim, docs, findings, fraud, coverage, inconsistencies=None):
         evidence.append({"reason": "Document inconsistencies cannot yet be checked automatically.", "points_to": inconsistencies})
     evidence.append({"reason": "Cross-document inconsistency checks are not connected.",
                      "points_to": "document comparison stub"})
-    if any(not getattr(doc, "extracted_fields", None) for doc in docs):
-        evidence.append({"reason": "Document extraction is not connected, so document fields have not been verified.",
-                         "points_to": "document extraction stub"})
-    for doc in docs:
-        for name, value in (getattr(doc, "extracted_fields", None) or {}).items():
-            conf = value.get("confidence") if isinstance(value, dict) else None
-            if conf is not None and conf < settings.field_confidence_cutoff:
-                evidence.append({"reason": "An extracted field has low confidence.",
-                                 "points_to": {"document_id": doc.document_id, "field": name, "confidence": conf}})
+    evidence.append({"reason": "Document extraction is not connected, so document fields have not been verified.",
+                     "points_to": "document extraction stub"})
     if coverage is None or coverage.coverage_status == "uncertain":
         evidence.append({"reason": "Coverage is uncertain because policy wording retrieval is not connected.",
                          "points_to": "coverage_results"})

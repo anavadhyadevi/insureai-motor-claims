@@ -14,6 +14,9 @@ from sqlalchemy.orm import Session
 FRAUD_MODEL_DIR = Path(__file__).resolve().parents[1] / "ml" / "03_fraud_model"
 if str(FRAUD_MODEL_DIR) not in sys.path:
     sys.path.insert(0, str(FRAUD_MODEL_DIR))
+OCR_MODULE_DIR = Path(__file__).resolve().parents[1] / "ml" / "06_ocr"
+if str(OCR_MODULE_DIR) not in sys.path:
+    sys.path.insert(0, str(OCR_MODULE_DIR))
 
 from backend.config import settings
 from backend.database import Base, engine, ensure_claim_document_metadata_columns, ensure_user_phone_column, get_db
