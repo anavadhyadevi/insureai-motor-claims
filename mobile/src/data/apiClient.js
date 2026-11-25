@@ -82,6 +82,7 @@ export async function getClaimDocumentImageSource(claimId, documentId) {
     const response = await fetch(uri, {
       headers: { ...headers, Range: 'bytes=0-131071' },
     });
+    console.info('Claim photo HTTP status:', response.status);
     if (response.status === 401) await unauthorizedHandler();
     if (response.ok) {
       metadata = parseImageMetadata(new Uint8Array(await response.arrayBuffer()));

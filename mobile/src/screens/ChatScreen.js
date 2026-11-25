@@ -11,6 +11,7 @@ import { suggestedQuestions } from '../data/mockData';
 import { askRAG, ApiError } from '../data/apiClient';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
+import { formatAssistantText } from '../data/chatText.mjs';
 
 function TypingIndicator() {
   const dots = [useRef(new Animated.Value(0)).current, useRef(new Animated.Value(0)).current, useRef(new Animated.Value(0)).current];
@@ -62,8 +63,7 @@ export default function ChatScreen() {
 
     try {
       const res = await askRAG(text.trim());
-      const sources = res.sources?.length ? `\n\n[Source: ${res.sources.join(', ')}]` : '';
-      const botMsg = { id: (Date.now() + 1).toString(), text: res.answer + sources, sender: 'bot' };
+      const botMsg = { id: (Date.now() + 1).toString(), text: res.answer, sources: res.sources || [], sender: 'bot' };
       setMessages(prev => [...prev, botMsg]);
     } catch (error) {
       const message = error instanceof ApiError
@@ -78,6 +78,8 @@ export default function ChatScreen() {
 
   const renderMessage = ({ item }) => {
     const isUser = item.sender === 'user';
+    const answerBlocks = isUser ? [] : formatAssistantText(item.text);
+    const sources = !isUser && Array.isArray(item.sources) ? item.sources.slice(0, 4) : [];
     return (
       <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
         {!isUser && (
@@ -86,7 +88,22 @@ export default function ChatScreen() {
           </View>
         )}
         <View style={[styles.messageBubble, isUser ? styles.userBubble : [styles.botBubble, { backgroundColor: colors.card }]]}>
-          <Text style={[styles.messageText, { color: colors.text }, isUser && styles.userMessageText]}>{item.text}</Text>
+          {isUser ? <Text style={[styles.messageText, styles.userMessageText]}>{item.text}</Text> : <>
+            {answerBlocks.map((block, index) => (
+              <View key={`answer-${index}`} style={[block.type === 'bullet' ? styles.answerBulletRow : styles.answerParagraph, index === answerBlocks.length - 1 && !sources.length && styles.answerLastBlock]}>
+                {block.type === 'bullet' && <Text style={[styles.messageText, { color: colors.text }]}>•</Text>}
+                <Text style={[styles.messageText, { color: colors.text }, block.type === 'bullet' && styles.answerBulletText]}>
+                  {block.segments.map((segment, segmentIndex) => segment.citation
+                    ? <Text key={segmentIndex} style={styles.sourceMarker}>{segment.text}</Text>
+                    : <Text key={segmentIndex}>{segment.text}</Text>)}
+                </Text>
+              </View>
+            ))}
+            {sources.length > 0 && <View style={[styles.sourcesBlock, { borderTopColor: colors.borderLight }]}>
+              <Text style={[styles.sourcesTitle, { color: colors.textSecondary }]}>Sources</Text>
+              {sources.map((source, index) => <Text key={`${source}-${index}`} style={[styles.sourceLine, { color: colors.textSecondary }]}>{index + 1}. {source}</Text>)}
+            </View>}
+          </>}
         </View>
       </View>
     );
@@ -184,6 +201,14 @@ const styles = StyleSheet.create({
   },
   messageText: { fontSize: FontSize.base, lineHeight: 22, color: Colors.text },
   userMessageText: { color: Colors.white },
+  answerParagraph: { marginBottom: Spacing.sm },
+  answerLastBlock: { marginBottom: 0 },
+  answerBulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xs, gap: Spacing.xs },
+  answerBulletText: { flex: 1 },
+  sourceMarker: { fontSize: FontSize.xs, lineHeight: 16, color: Colors.secondary, fontWeight: '700' },
+  sourcesBlock: { borderTopWidth: 1, marginTop: Spacing.xs, paddingTop: Spacing.sm },
+  sourcesTitle: { fontSize: FontSize.xs, fontWeight: '700', marginBottom: 2 },
+  sourceLine: { fontSize: FontSize.xs, lineHeight: 16 },
   typingRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: Spacing.md },
   typingBubble: {
     flexDirection: 'row', backgroundColor: Colors.white, borderRadius: Radius.lg,

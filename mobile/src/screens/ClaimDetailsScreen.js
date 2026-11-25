@@ -25,7 +25,7 @@ function statusColor(finding) {
 const DOCUMENT_NAMES = {
   claim_form: 'Claim form',
   fir: 'FIR',
-  rc: 'RC',
+  rc: 'Registration certificate',
   repair_estimate: 'Repair estimate',
   invoice: 'Invoice',
   photo: 'Photo',
@@ -56,7 +56,10 @@ function uniqueMessages(messages) {
 
 function formatDate(value) {
   if (!value) return '—';
-  const parsed = new Date(value);
+  const timestamp = typeof value === 'string' && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+    ? `${value}Z`
+    : value;
+  const parsed = new Date(timestamp);
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
 }
 
@@ -71,15 +74,21 @@ function groupPhotoFindings(findings = []) {
   }, {});
 }
 
-function FindingPhoto({ imageInfo, findings, colors }) {
+function FindingPhoto({ imageInfo, findings, colors, imageSourcesLoaded }) {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageDimensions, setImageDimensions] = useState(null);
   const [failed, setFailed] = useState(false);
-  const metadata = imageInfo?.metadata;
-  if (!imageInfo?.source || !metadata || failed) return null;
-
-  const orientedSize = getOrientedImageSize(metadata.width, metadata.height, metadata.orientation);
-  if (!orientedSize) return null;
+  const metadata = imageInfo?.metadata || imageDimensions;
+  if (failed || (!imageInfo?.source && imageSourcesLoaded)) {
+    return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
+  }
+  if (!imageInfo?.source) return null;
+  if (imageLoaded && !metadata) return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
+  const orientedSize = metadata
+    ? getOrientedImageSize(metadata.width, metadata.height, metadata.orientation)
+    : null;
+  if (metadata && !orientedSize) return <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Photo preview unavailable</Text>;
 
   return (
     <View style={styles.photoFinding}>
@@ -92,10 +101,16 @@ function FindingPhoto({ imageInfo, findings, colors }) {
           style={StyleSheet.absoluteFillObject}
           resizeMode="contain"
           accessibilityLabel="Vehicle photo with damage finding locations"
-          onLoad={() => setImageLoaded(true)}
+          onLoad={({ nativeEvent }) => {
+            setImageLoaded(true);
+            const { width, height } = nativeEvent.source || {};
+            if (!imageInfo.metadata && width > 0 && height > 0) {
+              setImageDimensions({ width, height, orientation: 1 });
+            }
+          }}
           onError={() => setFailed(true)}
         />
-        {imageLoaded && findings.map((finding) => {
+        {imageLoaded && metadata && findings.map((finding) => {
           const rect = getFindingBoxRect(
             finding.box, metadata.width, metadata.height,
             frame.width, frame.height, metadata.orientation,
@@ -136,6 +151,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
   const [explanation, setExplanation] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [photoSources, setPhotoSources] = useState({});
+  const [photoSourcesLoaded, setPhotoSourcesLoaded] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -147,6 +163,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           setExplanation(report);
           setTimeline(events);
           setPhotoSources({});
+          setPhotoSourcesLoaded(false);
           const documentIds = Object.keys(groupPhotoFindings(report?.findings || []));
           Promise.all(documentIds.map(async (documentId) => {
             try {
@@ -155,7 +172,10 @@ export default function ClaimDetailsScreen({ route, navigation }) {
               return [documentId, null];
             }
           })).then((entries) => {
-            if (active) setPhotoSources(Object.fromEntries(entries));
+            if (active) {
+              setPhotoSources(Object.fromEntries(entries));
+              setPhotoSourcesLoaded(true);
+            }
           });
         }
       })
@@ -247,14 +267,6 @@ export default function ClaimDetailsScreen({ route, navigation }) {
 
         <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Damage findings</Text>
-          {Object.entries(photoFindings).map(([documentId, findings]) => (
-            <FindingPhoto
-              key={`photo-${documentId}`}
-              imageInfo={photoSources[documentId]}
-              findings={findings}
-              colors={colors}
-            />
-          ))}
           {explanation?.findings?.length ? explanation.findings.map((finding) => (
             <View key={finding.finding_id} style={[styles.finding, { borderBottomColor: colors.borderLight }]}>
               <Text style={[styles.findingTitle, { color: colors.text }]}>{finding.part} · {finding.damage_type}</Text>
@@ -264,12 +276,24 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           )) : (
             <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading findings…' : 'No damage findings are available for this claim.'}</Text>
           )}
+          {Object.entries(photoFindings).map(([documentId, findings]) => (
+            <FindingPhoto
+              key={`photo-${documentId}`}
+              imageInfo={photoSources[documentId]}
+              findings={findings}
+              colors={colors}
+              imageSourcesLoaded={photoSourcesLoaded}
+            />
+          ))}
         </View>
 
         <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Notifications</Text>
           {claimNotifications.length ? claimNotifications.map((item) => (
-            <Text key={item.id} style={[styles.detailLine, { color: colors.textSecondary }]}>{item.message}</Text>
+            <View key={item.id} style={styles.notificationRow}>
+              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{item.message}</Text>
+              {(item.created_at || item.date) ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{formatDate(item.created_at || item.date)}</Text> : null}
+            </View>
           )) : <Text style={[styles.body, { color: colors.textSecondary }]}>No claim notifications yet.</Text>}
         </View>
 
@@ -305,5 +329,6 @@ const styles = StyleSheet.create({
   findingBox: { position: 'absolute', borderWidth: 2, backgroundColor: 'transparent' },
   findingTitle: { fontSize: FontSize.base, fontWeight: '600', marginBottom: Spacing.xs },
   detailLine: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 2 },
+  notificationRow: { marginBottom: Spacing.sm },
   timelineRow: { borderLeftWidth: 2, paddingLeft: Spacing.md, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },
 });

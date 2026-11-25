@@ -54,7 +54,10 @@ def _groq_answer(prompt: str) -> str:
 
         response = Groq(api_key=settings.groq_api_key).chat.completions.create(
             model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": "Answer in plain text without markdown or asterisks. Be concise: at most 5 short sentences or 4 short bullet lines starting with '- '. Keep citations as [Source N]."},
+                {"role": "user", "content": prompt},
+            ],
             max_tokens=1024,
             temperature=0.1,
         )

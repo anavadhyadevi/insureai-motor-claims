@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
-  KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform, Alert, BackHandler,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,6 +15,8 @@ import { createClaim, submitClaim, uploadDocument, uploadPhoto } from '../data/a
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { validateDates } from '../utils/dateValidation.mjs';
 
 const MAKES = ['Maruti Suzuki', 'Hyundai', 'Tata', 'Honda', 'Toyota', 'Ford', 'Mahindra', 'Kia', 'BMW', 'Mercedes'];
 const VEHICLE_CATEGORIES = ['Hatchback', 'Sedan', 'SUV', 'MUV'];
@@ -88,12 +91,57 @@ export default function FileClaimScreen({ navigation }) {
   const [claimId, setClaimId] = useState(null);
   const [recommendation, setRecommendation] = useState(null);
   const [locationUnavailable, setLocationUnavailable] = useState(false);
+  const [location, setLocation] = useState(null);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [dateError, setDateError] = useState('');
   const uploadedAssets = useRef(new Set());
   const claimIdRef = useRef(null);
+  const discardPromptOpen = useRef(false);
+  const pristineForm = useRef(initialForm);
 
   const selectedPolicy = policies.find((policy) => policy.policy_id === selectedPolicyId) || policies[0];
 
-  const set = (field, value) => setForm({ ...form, [field]: value });
+  const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+  const localDateString = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const dateValue = form.accidentDate ? new Date(`${form.accidentDate}T12:00:00`) : new Date();
+  const validateIncident = (required = false) => {
+    if (required && !form.accidentDate) { setDateError('Choose an incident date.'); return false; }
+    const message = validateDates({ incidentDate: form.accidentDate, validFrom: selectedPolicy?.valid_from || selectedPolicy?.startDate, validTo: selectedPolicy?.valid_to || selectedPolicy?.endDate, today: localDateString(new Date()) });
+    setDateError(message);
+    return !message;
+  };
+
+  const hasEnteredData = Object.keys(initialForm).some((field) => form[field] !== pristineForm.current[field])
+    || selectedPolicyId !== null
+    || photos.length > 0
+    || Object.keys(documents).length > 0
+    || location !== null;
+
+  const handleBack = useCallback(() => {
+    if (step > 1) {
+      setStep((current) => current - 1);
+      return;
+    }
+    if (!hasEnteredData) {
+      navigation.goBack();
+      return;
+    }
+    if (discardPromptOpen.current) return;
+    discardPromptOpen.current = true;
+    Alert.alert('Discard this claim?', 'Your entered information will be lost.', [
+      { text: 'Keep editing', style: 'cancel', onPress: () => { discardPromptOpen.current = false; } },
+      { text: 'Discard', style: 'destructive', onPress: () => navigation.goBack() },
+    ], { onDismiss: () => { discardPromptOpen.current = false; } });
+  }, [hasEnteredData, navigation, step]);
+
+  useFocusEffect(useCallback(() => {
+    if (submitted) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [handleBack, submitted]));
 
   const pickPhotos = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -143,14 +191,20 @@ export default function FileClaimScreen({ navigation }) {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== 'granted') {
         setLocationUnavailable(true);
-        return { latitude: null, longitude: null };
+        const unavailable = { latitude: null, longitude: null };
+        setLocation(unavailable);
+        return unavailable;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       setLocationUnavailable(false);
-      return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      const coords = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setLocation(coords);
+      return coords;
     } catch {
       setLocationUnavailable(true);
-      return { latitude: null, longitude: null };
+      const unavailable = { latitude: null, longitude: null };
+      setLocation(unavailable);
+      return unavailable;
     }
   };
 
@@ -159,10 +213,7 @@ export default function FileClaimScreen({ navigation }) {
       Alert.alert('Add or select a policy', 'A policy owned by your account is required to file a claim.');
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.accidentDate) || Number.isNaN(Date.parse(form.accidentDate))) {
-      Alert.alert('Check incident date', 'Enter the incident date as YYYY-MM-DD.');
-      return;
-    }
+    if (!validateIncident(true)) return;
     if (!form.description.trim()) {
       Alert.alert('Add incident details', 'Describe what happened before submitting the claim.');
       return;
@@ -236,7 +287,7 @@ export default function FileClaimScreen({ navigation }) {
           </Text>
           <TouchableOpacity
             style={styles.successBtn}
-            onPress={() => { setSubmitted(false); setForm({ ...initialForm, fullName: user?.name || '', email: user?.email || '' }); setPhotos([]); setDocuments({}); setStep(1); setRecommendation(null); setClaimId(null); claimIdRef.current = null; setLocationUnavailable(false); setSelectedPolicyId(policies[0]?.policy_id || null); uploadedAssets.current.clear(); }}
+            onPress={() => { const nextForm = { ...initialForm, fullName: user?.name || '', email: user?.email || '' }; pristineForm.current = nextForm; setSubmitted(false); setForm(nextForm); setPhotos([]); setDocuments({}); setStep(1); setRecommendation(null); setClaimId(null); claimIdRef.current = null; setLocation(null); setLocationUnavailable(false); setSelectedPolicyId(null); uploadedAssets.current.clear(); }}
           >
             <Text style={styles.successBtnText}>{t('fileAnotherClaim')}</Text>
           </TouchableOpacity>
@@ -256,7 +307,7 @@ export default function FileClaimScreen({ navigation }) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
       <LinearGradient colors={colors.gradient.primary} style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={22} color={Colors.white} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('fileClaimTitle')}</Text>
@@ -266,7 +317,7 @@ export default function FileClaimScreen({ navigation }) {
       {/* Step indicator */}
       <View style={[styles.stepBar, { backgroundColor: colors.card, borderBottomColor: colors.borderLight }]}>
         {[t('personalInfo'), t('accidentDetails'), t('photosAndSubmit')].map((label, i) => (
-          <View key={label} style={styles.stepItem}>
+          <TouchableOpacity key={label} style={styles.stepItem} onPress={() => { if (i + 1 < step) setStep(i + 1); }} disabled={i + 1 >= step} activeOpacity={0.7}>
             <View style={[styles.stepDot, { backgroundColor: colors.borderLight }, i + 1 <= step && styles.stepDotActive]}>
               {i + 1 < step ? (
                 <Ionicons name="checkmark" size={12} color={Colors.white} />
@@ -276,7 +327,7 @@ export default function FileClaimScreen({ navigation }) {
             </View>
             <Text style={[styles.stepLabel, i + 1 <= step && styles.stepLabelActive]}>{label}</Text>
             {i < 2 && <View style={[styles.stepLine, i + 1 < step && styles.stepLineActive]} />}
-          </View>
+          </TouchableOpacity>
         ))}
       </View>
 
@@ -312,7 +363,8 @@ export default function FileClaimScreen({ navigation }) {
                   </TouchableOpacity>
                 )}
               </View>
-              <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(2)}>
+              {!!dateError && <Text style={[styles.dateError, { color: '#c62828' }]}>{dateError}</Text>}
+              <TouchableOpacity style={styles.nextBtn} onPress={() => { if (validateIncident()) setStep(2); }}>
                 <Text style={styles.nextBtnText}>Next</Text>
                 <Ionicons name="arrow-forward" size={18} color={Colors.white} />
               </TouchableOpacity>
@@ -330,8 +382,17 @@ export default function FileClaimScreen({ navigation }) {
               <SelectField label={t('policeReportFiled')} value={form.policeReport} options={['Yes', 'No']} onSelect={v => set('policeReport', v)} colors={colors} />
               <SelectField label={t('witnessPresent')} value={form.witnessPresent} options={['Yes', 'No']} onSelect={v => set('witnessPresent', v)} colors={colors} />
               <View style={styles.fieldWrap}>
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Incident date (YYYY-MM-DD)</Text>
-                <TextInput style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]} placeholder="2026-11-24" placeholderTextColor={colors.textLight} value={form.accidentDate} onChangeText={v => set('accidentDate', v)} keyboardType="numbers-and-punctuation" />
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Incident date</Text>
+                <TouchableOpacity style={[styles.textInput, styles.dateRow, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={() => setDatePickerOpen((open) => !open)}>
+                  <Text style={{ color: form.accidentDate ? colors.text : colors.textLight }}>{form.accidentDate || 'Select date'}</Text>
+                  <Ionicons name="calendar-outline" size={18} color={colors.textLight} />
+                </TouchableOpacity>
+                {datePickerOpen && <DateTimePicker value={dateValue} mode="date" display={Platform.OS === 'ios' ? 'spinner' : 'default'} maximumDate={new Date()} onChange={(event, selected) => {
+                  if (Platform.OS === 'android') setDatePickerOpen(false);
+                  if (selected) { set('accidentDate', localDateString(selected)); setDateError(''); }
+                }} />}
+                {Platform.OS === 'ios' && datePickerOpen && <TouchableOpacity onPress={() => setDatePickerOpen(false)}><Text style={{ color: colors.secondary }}>Done</Text></TouchableOpacity>}
+                {!!dateError && <Text style={[styles.dateError, { color: '#c62828' }]}>{dateError}</Text>}
               </View>
               <View style={styles.fieldWrap}>
                 <Text style={[styles.fieldLabel, { color: colors.text }]}>{t('description')}</Text>
@@ -351,7 +412,7 @@ export default function FileClaimScreen({ navigation }) {
                   <Ionicons name="arrow-back" size={18} color={colors.textSecondary} />
                   <Text style={[styles.backStepText, { color: colors.textSecondary }]}>Back</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.nextBtn} onPress={() => setStep(3)}>
+                <TouchableOpacity style={styles.nextBtn} onPress={() => { if (validateIncident(true)) setStep(3); }}>
                   <Text style={styles.nextBtnText}>Next</Text>
                   <Ionicons name="arrow-forward" size={18} color={Colors.white} />
                 </TouchableOpacity>
@@ -487,6 +548,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border, paddingHorizontal: Spacing.md, paddingVertical: Spacing.md,
     fontSize: FontSize.base, color: Colors.text,
   },
+  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateError: { fontSize: FontSize.sm, marginTop: Spacing.xs },
   textArea: { minHeight: 90, paddingTop: Spacing.md },
   selectBtn: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
