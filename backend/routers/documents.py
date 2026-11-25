@@ -33,8 +33,7 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
             path.unlink(missing_ok=True)
             raise HTTPException(422, "Photo is not a valid image")
         digest = str(imagehash.phash(image))
-    extraction = ({"fields": {}, "text_layer_confidence": None, "note": "Photo received."}
-                  if doc_type == "photo" else extract_fields(str(path), doc_type=doc_type))
+    extraction = extract_fields(str(path), doc_type=doc_type)
     original_filename = (file.filename or "upload.bin").replace("\\", "/").rsplit("/", 1)[-1] or "upload.bin"
     document = ClaimDocument(claim_id=claim_id, doc_type=doc_type, file_path=str(path),
                              original_filename=original_filename, content_type=file.content_type,
