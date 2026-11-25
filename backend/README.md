@@ -25,7 +25,9 @@ The demo credentials are printed by the script and are for local development onl
 
 ## Authentication and role scope
 
-Register at `POST /api/auth/register`, log in at `POST /api/auth/login`, and pass the returned token as `Authorization: Bearer <access_token>`. `GET /api/auth/me` returns the current account. Passwords use Argon2 hashes. Claimants can read and write only their own policies and claims; investigators and admins can access the review queue and claim records. Decisions and the admin summary have role gates. A claimant response never contains a fraud score or duplicate flag.
+Register at `POST /api/auth/register` and phone-login at `POST /api/auth/login`; both return the JWT in the response body for SecureStore and `Authorization: Bearer <access_token>`. Dashboard login uses `POST /api/auth/dashboard-login`, sets an HttpOnly cookie, and returns a CSRF token and user without returning a JWT. Cookie-authenticated state-changing requests require `X-CSRF-Token`; a present Authorization header takes precedence and skips CSRF. `POST /api/auth/logout`, `POST /api/auth/logout-all`, and `GET /api/auth/sessions` manage/list the current user's sessions. Session responses contain no token or session secret. `GET /api/auth/me` returns the current account. Passwords use Argon2 hashes. Claimants can read and write only their own policies and claims; investigators and admins can access the review queue and claim records. Decisions and the admin summary have role gates. A claimant response never contains a fraud score or duplicate flag.
+
+Sessions expire after the configured JWT lifetime or 30 minutes idle by default (`SESSION_IDLE_MINUTES`). Authenticated activity updates at most once per minute. Set `SESSION_COOKIE_SECURE=false` for local HTTP and `true` behind production HTTPS; `SESSION_COOKIE_SAMESITE` and `DASHBOARD_ORIGIN` configure cookie/CORS behavior. CORS origins remain an explicit comma-separated allowlist. Before the additive sessions/auth_events tables are created on an existing database, back up the database and verify the backup integrity. Login, logout, and forced revocation are written to `auth_events` without tokens or personal details.
 
 ## Endpoints
 
@@ -56,16 +58,15 @@ Legacy frontend compatibility routes:
 - `POST /api/rag/ask` requires authentication and preserves `answer` and display-ready `sources` keys. Both assistant routes return a safe unavailable answer when the saved index or Groq configuration is unavailable.
 - `POST /api/claims/submit` accepts the current screen's query fields only when an Authorization token identifies a claimant who owns the supplied `policyNumber`. It uses no client supplied name/email as identity. It cannot upload the selected photos; use the secured photo route.
 
-## Frontend changes still needed
+## Remaining frontend workflow wiring
 
-The UI design can stay as it is. The mobile app needs these API wiring changes before the claim workflow is usable end to end:
+The current mobile session uses SecureStore and Bearer authentication. The remaining claim workflow wiring is:
 
 1. Replace hard-coded `http://localhost:8000` with an Expo environment setting pointing to the laptop's Wi-Fi/LAN IP for physical devices (`localhost` is the phone itself). Add that origin to `CORS_ORIGINS`.
-2. Add register/login calls and securely store the JWT (for example with Expo SecureStore); attach `Authorization: Bearer <token>` to every secured request. The current helper sends no auth header.
-3. Create/use the user's policy through `/api/policies` and retain its `policy_id`; or use the legacy query submit only after adding auth and ensuring the policy number belongs to the signed-in account. Do not use `fullName`/`email` query values as authenticated identity.
-4. Upload selected photos after claim creation to `/api/claims/{claim_id}/photos` with multipart `file`. The current FileClaim screen collects photos but never sends them.
-5. Hide the fraud score card when `available` is false (or display the response note). The current UI assumes a numeric score and would display a misleading zero for `null`.
-6. The claim form has no claimed amount or coordinates; add those fields if they should be supplied to the canonical claim create route. Otherwise the current backend creates the legacy claim with amount zero and no location.
+2. Create/use the user's policy through `/api/policies` and retain its `policy_id`; or use the legacy query submit only after ensuring the policy number belongs to the signed-in account. Do not use `fullName`/`email` query values as authenticated identity.
+3. Upload selected photos after claim creation to `/api/claims/{claim_id}/photos` with multipart `file`. The current FileClaim screen collects photos but never sends them.
+4. Hide the fraud score card when `available` is false (or display the response note). The current UI assumes a numeric score and would display a misleading zero for `null`.
+5. The claim form has no claimed amount or coordinates; add those fields if they should be supplied to the canonical claim create route. Otherwise the current backend creates the legacy claim with amount zero and no location.
 
 ## Fraud model behavior
 

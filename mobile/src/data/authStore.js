@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   configureApiAuth, getMe, listClaims, listPolicies, login as apiLogin,
   updateMe as apiUpdateMe,
-  listNotifications, register as apiRegister,
+  listNotifications, register as apiRegister, logoutSession,
 } from './apiClient';
 
 const TOKEN_KEY = 'insureai_access_token';
@@ -49,6 +49,7 @@ export function AuthProvider({ children }) {
   const [localVehicles, setLocalVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [mustLogin, setMustLogin] = useState(false);
+  const [sessionMessage, setSessionMessage] = useState('');
   const tokenRef = useRef(null);
 
   const refreshNotifications = useCallback(async () => {
@@ -69,13 +70,14 @@ export function AuthProvider({ children }) {
     setToken(result.access_token);
     setUser(normalizeUser(result.user));
     setMustLogin(false);
+    setSessionMessage('');
     const rows = await listPolicies();
     setPolicies(rows.map(normalizePolicy));
     setClaims(await listClaims());
     await refreshNotifications();
   }, [refreshNotifications]);
 
-  const clearSession = useCallback(async (showLogin = false) => {
+  const clearSession = useCallback(async (showLogin = false, message = '') => {
     tokenRef.current = null;
     setToken(null);
     setUser(null);
@@ -84,9 +86,10 @@ export function AuthProvider({ children }) {
     setNotifications([]);
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setMustLogin(showLogin);
+    setSessionMessage(message);
   }, []);
 
-  const handleUnauthorized = useCallback(() => clearSession(true), [clearSession]);
+  const handleUnauthorized = useCallback(() => clearSession(true, 'Your session expired or was revoked. Please sign in again.'), [clearSession]);
 
   useEffect(() => {
     configureApiAuth({
@@ -98,8 +101,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     (async () => {
+      let stored = null;
       try {
-        const stored = await SecureStore.getItemAsync(TOKEN_KEY);
+        stored = await SecureStore.getItemAsync(TOKEN_KEY);
         if (!stored) return;
         tokenRef.current = stored;
         setToken(stored);
@@ -117,7 +121,7 @@ export function AuthProvider({ children }) {
           })));
         }
       } catch {
-        if (active) await clearSession(false);
+        if (active) await clearSession(!!stored, stored ? 'Your session expired or was revoked. Please sign in again.' : '');
       } finally {
         if (active) setLoading(false);
       }
@@ -139,7 +143,10 @@ export function AuthProvider({ children }) {
     return updated;
   }, []);
 
-  const logout = useCallback(() => clearSession(false), [clearSession]);
+  const logout = useCallback(async () => {
+    try { if (tokenRef.current) await logoutSession(); } catch { /* Clear local credentials even when offline. */ }
+    await clearSession(false);
+  }, [clearSession]);
 
   const refreshPolicies = useCallback(async () => {
     const rows = await listPolicies();
@@ -181,9 +188,9 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user, vehicles, policies, claims, notifications, setNotifications, refreshNotifications, markNotificationReadLocal,
     login, register, updateProfile, logout, addVehicle, refreshPolicies, refreshClaims,
-    isLoggedIn: !!token && !!user, token, loading, mustLogin,
+    isLoggedIn: !!token && !!user, token, loading, mustLogin, sessionMessage, clearSessionMessage: () => setSessionMessage(''),
   }), [user, vehicles, policies, claims, notifications, login, register, updateProfile, logout, addVehicle,
-    refreshPolicies, refreshClaims, refreshNotifications, markNotificationReadLocal, token, loading, mustLogin]);
+    refreshPolicies, refreshClaims, refreshNotifications, markNotificationReadLocal, token, loading, mustLogin, sessionMessage]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

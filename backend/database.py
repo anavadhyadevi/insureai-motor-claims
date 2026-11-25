@@ -37,3 +37,9 @@ def ensure_user_phone_column(database_engine=engine):
         columns = {column["name"] for column in inspect(connection).get_columns("users")}
         if "phone" not in columns:
             connection.execute(text("ALTER TABLE users ADD COLUMN phone VARCHAR(30)"))
+
+
+def ensure_session_tables(database_engine=engine):
+    """Create the additive authentication session and event tables."""
+    from backend.models import AuthEvent, UserSession
+    Base.metadata.create_all(bind=database_engine, tables=[UserSession.__table__, AuthEvent.__table__])

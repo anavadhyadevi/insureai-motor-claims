@@ -4,8 +4,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,12 +20,13 @@ if str(OCR_MODULE_DIR) not in sys.path:
     sys.path.insert(0, str(OCR_MODULE_DIR))
 
 from backend.config import settings
-from backend.database import Base, engine, ensure_claim_document_metadata_columns, ensure_user_phone_column, get_db
+from backend.database import Base, engine, ensure_claim_document_metadata_columns, ensure_user_phone_column, ensure_session_tables, get_db
 from backend import models  # noqa: F401
 from backend.models import AuditLog, Claim, Policy, User
 from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review, user_documents
 from backend.schemas import AskInput
-from backend.security import current_user, require_roles
+from backend.security import COOKIE_NAME, csrf_token, current_user, require_roles
+import jwt
 from backend.services import rag
 from backend.services.vision import analyse
 from backend.services.fraud import MODEL_PATH
@@ -32,9 +34,42 @@ from backend.services.fraud import MODEL_PATH
 Base.metadata.create_all(bind=engine)
 ensure_claim_document_metadata_columns()
 ensure_user_phone_column()
+ensure_session_tables()
 app = FastAPI(title="InsureAI Motor Claims API", version="1.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=settings.allowed_origins,
-                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+@app.middleware("http")
+async def cookie_csrf_protection(request: Request, call_next):
+    state_changing = request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}
+    has_authorization = request.headers.get("authorization") is not None
+    cookie_token = request.cookies.get(COOKIE_NAME)
+    if state_changing and cookie_token and not has_authorization:
+        try:
+            payload = jwt.decode(cookie_token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+            expected = csrf_token(str(payload["sid"]))
+        except (jwt.InvalidTokenError, KeyError, TypeError):
+            response = JSONResponse(status_code=401, content={"detail": "Invalid or expired session"})
+            response.delete_cookie(COOKIE_NAME, path="/api", secure=settings.session_cookie_secure,
+                                   httponly=True, samesite=settings.session_cookie_samesite)
+            return response
+        supplied = request.headers.get("x-csrf-token", "")
+        import hmac
+        if not supplied or not hmac.compare_digest(supplied, expected):
+            return JSONResponse(status_code=403, content={"detail": "CSRF token required or invalid"})
+    return await call_next(request)
+
+
+app.add_middleware(CORSMiddleware, allow_origins=list(dict.fromkeys(settings.allowed_origins + [settings.dashboard_origin])),
+                   allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def dashboard_credentialed_cors(request: Request, call_next):
+    response = await call_next(request)
+    if request.headers.get("origin") == settings.dashboard_origin:
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+    if response.status_code == 401 and request.cookies.get(COOKIE_NAME):
+        response.delete_cookie(COOKIE_NAME, path="/api", secure=settings.session_cookie_secure,
+                               httponly=True, samesite=settings.session_cookie_samesite)
+    return response
 for router in (auth.router, policies.router, claims.router, documents.router,
                evidence.router, review.router, location.router, notifications.router,
                reports.router, assistant.router, user_documents.router):
