@@ -11,13 +11,14 @@ import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 
 export default function LoginScreen({ navigation }) {
-  const { login } = useAuth();
+  const { login, sessionMessage, clearSessionMessage } = useAuth();
   const { colors } = useTheme();
   const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  React.useEffect(() => { if (sessionMessage) setError(sessionMessage); }, [sessionMessage]);
   const [submitting, setSubmitting] = useState(false);
 
   const handleLogin = async () => {
@@ -26,6 +27,7 @@ export default function LoginScreen({ navigation }) {
       return;
     }
     setSubmitting(true);
+    clearSessionMessage();
     try {
       await login(email, password);
     } catch (e) {

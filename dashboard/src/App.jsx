@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
-import { apiRequest } from './api';
+import { apiRequest, configureCsrfToken } from './api';
 import Claims from './pages/Claims';
 import ClaimDetail from './pages/ClaimDetail';
 import Overview from './pages/Overview';
@@ -16,14 +16,15 @@ function Login({ onLogin }) {
     setError('');
     setBusy(true);
     try {
-      const result = await apiRequest('/api/auth/login', null, {
+      const result = await apiRequest('/api/auth/dashboard-login', null, {
         method: 'POST', body: JSON.stringify({ email, password }),
       });
-      if (result.user?.role !== 'investigator') {
+      if (!['investigator', 'admin'].includes(result.user?.role)) {
         setError('This dashboard is available to investigator accounts only.');
         return;
       }
-      onLogin(result.access_token, result.user);
+      configureCsrfToken(result.csrf_token);
+      onLogin(result.user);
     } catch (requestError) {
       setError(requestError.message || 'Unable to sign in.');
     } finally {
@@ -47,31 +48,41 @@ function Login({ onLogin }) {
 }
 
 export default function App() {
-  const [session, setSession] = useState(() => {
-    const token = sessionStorage.getItem('insureai-investigator-token');
-    try {
-      const user = JSON.parse(sessionStorage.getItem('insureai-investigator-user') || 'null');
-      return token && user?.role === 'investigator' ? { token, user } : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState(null);
 
-  function logout() {
-    sessionStorage.removeItem('insureai-investigator-token');
-    sessionStorage.removeItem('insureai-investigator-user');
+  function clearSession() {
+    configureCsrfToken(null);
     setSession(null);
   }
 
   useEffect(() => {
-    window.addEventListener('insureai-auth-expired', logout);
-    return () => window.removeEventListener('insureai-auth-expired', logout);
+    let active = true;
+    async function restore() {
+      try {
+        const [user, csrf] = await Promise.all([
+          apiRequest('/api/auth/me'), apiRequest('/api/auth/csrf'),
+        ]);
+        if (active && ['investigator', 'admin'].includes(user.role)) {
+          configureCsrfToken(csrf.csrf_token);
+          setSession({ user });
+        }
+      } catch { /* A missing or expired cookie leaves the sign-in form available. */ }
+    }
+    restore();
+    window.addEventListener('insureai-auth-expired', clearSession);
+    return () => {
+      active = false;
+      window.removeEventListener('insureai-auth-expired', clearSession);
+    };
   }, []);
 
-  function login(token, user) {
-    sessionStorage.setItem('insureai-investigator-token', token);
-    sessionStorage.setItem('insureai-investigator-user', JSON.stringify(user));
-    setSession({ token, user });
+  async function logout() {
+    try { await apiRequest('/api/auth/logout', null, { method: 'POST' }); } catch { /* Expired cookies are cleared locally. */ }
+    clearSession();
+  }
+
+  function login(user) {
+    setSession({ user });
   }
 
   if (!session) return <Login onLogin={login} />;
@@ -101,9 +112,9 @@ export default function App() {
       <main className="main">
         <Routes>
           <Route path="/" element={<Navigate to="/overview" replace />} />
-          <Route path="/overview" element={<Overview token={session.token} />} />
-          <Route path="/claims" element={<Claims token={session.token} />} />
-          <Route path="/claims/:id" element={<ClaimDetail token={session.token} />} />
+          <Route path="/overview" element={<Overview />} />
+          <Route path="/claims" element={<Claims />} />
+          <Route path="/claims/:id" element={<ClaimDetail />} />
           <Route path="*" element={<Navigate to="/claims" replace />} />
         </Routes>
       </main>

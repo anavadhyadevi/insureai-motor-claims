@@ -10,7 +10,8 @@ function formatDate(value) {
 }
 
 function formatAmount(value) {
-  return `₹${Number(value || 0).toLocaleString('en-IN')}`;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
 }
 
 export default function Overview({ token }) {
@@ -75,7 +76,7 @@ export default function Overview({ token }) {
               <span className={`queue-priority ${item.priority ? 'recent-priority' : 'recent-standard'}`} />
               <span className="queue-info">
                 <span className="queue-title">Claim #{item.claim_id}<span className={`status-pill ${item.status === 'Approved' ? 'status-approved' : item.status === 'Rejected' ? 'status-rejected' : ''}`}>{item.status}</span>{item.priority && <span className="priority-badge priority-high">Priority</span>}</span>
-                <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · {formatAmount(item.claimed_amount)}</span>
+                <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · {formatAmount(item.claimed_amount)}{Number(item.claimed_amount) > Number(item.sum_insured) ? ' · Exceeds sum insured' : ''}</span>
               </span>
             </button>)}
           </div> : <div className="empty-state"><p>No cases are available yet.</p></div>}

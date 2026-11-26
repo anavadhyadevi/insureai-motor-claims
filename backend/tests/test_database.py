@@ -13,6 +13,7 @@ def test_schema_has_required_tables_and_columns():
         "users", "policies", "claims", "claim_documents", "damage_findings",
         "coverage_results", "fraud_results", "recommendations", "decisions",
         "notifications", "audit_log", "user_documents",
+        "sessions", "auth_events",
     }
     assert set(inspector.get_table_names()) == expected
     assert {c["name"] for c in inspector.get_columns("damage_findings")} >= {

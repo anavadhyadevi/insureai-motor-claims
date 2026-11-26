@@ -1,4 +1,7 @@
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
+let csrfToken = null;
+
+export function configureCsrfToken(value) { csrfToken = value; }
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -10,10 +13,12 @@ export class ApiError extends Error {
 async function apiFetch(path, token, options = {}) {
   const headers = new Headers(options.headers || {});
   if (token) headers.set('Authorization', `Bearer ${token}`);
+  const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase());
+  if (mutating && !token && csrfToken) headers.set('X-CSRF-Token', csrfToken);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
 
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  if (response.status === 401) window.dispatchEvent(new Event('insureai-auth-expired'));
+  const response = await fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+  if (response.status === 401 && !path.endsWith('/logout')) window.dispatchEvent(new Event('insureai-auth-expired'));
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
     try {

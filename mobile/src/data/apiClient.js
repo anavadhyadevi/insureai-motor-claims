@@ -62,6 +62,7 @@ const json = (method, value, authenticated = true) => ({
 export const register = (user) => request('/api/auth/register', json('POST', user, false));
 export const login = (credentials) => request('/api/auth/login', json('POST', credentials, false));
 export const getMe = () => request('/api/auth/me');
+export const logoutSession = () => request('/api/auth/logout', { method: 'POST' });
 export const updateMe = (profile) => request('/api/auth/me', json('PATCH', profile));
 export const listUserDocuments = () => request('/api/user-documents');
 export const deleteUserDocument = (documentId) => request(`/api/user-documents/${documentId}`, { method: 'DELETE' });

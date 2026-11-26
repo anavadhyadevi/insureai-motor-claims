@@ -14,6 +14,11 @@ function display(value) {
   return new Date(value).toLocaleString();
 }
 
+function formatAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
+}
+
 function formatDocument(type) {
   return DOCUMENT_LABELS[type] || type.replaceAll('_', ' ');
 }
@@ -121,8 +126,8 @@ export default function ClaimDetail({ token }) {
       <div className="review-grid">
         <div className="review-column">
           <DetailCard title="Claim details">
-            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || policy?.vehicle_number || '—'}</span></div>
-            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</span></div>
+            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{policy?.vehicle_number || '—'}</span></div>
+            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">{formatAmount(claim.claimed_amount)}{Number(claim.claimed_amount) > Number(policy?.sum_insured) && <small className="text-muted"> · Exceeds sum insured</small>}</span></div>
             <div className="detail-row"><span className="detail-label">Incident date</span><span className="detail-value">{display(claim.incident_date)}</span></div>
             <div className="claim-description">{claim.incident_description || 'No incident description provided.'}</div>
           </DetailCard>

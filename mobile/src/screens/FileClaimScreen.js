@@ -407,7 +407,7 @@ export default function FileClaimScreen({ navigation }) {
                 {!!dateError && <Text style={[styles.dateError, { color: '#c62828' }]}>{dateError}</Text>}
               </View>
               <View style={styles.fieldWrap}>
-                <Text style={[styles.fieldLabel, { color: colors.text }]}>Claimed amount (INR)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.text }]}>Claimed amount (₹)</Text>
                 <TextInput
                   style={[styles.textInput, { backgroundColor: colors.background, borderColor: colors.border, color: colors.text }]}
                   placeholder="Enter amount"

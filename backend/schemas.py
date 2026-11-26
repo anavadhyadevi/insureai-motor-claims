@@ -105,7 +105,7 @@ class ClaimCreate(BaseModel):
     incident_latitude: float | None = Field(default=None, ge=-90, le=90)
     incident_longitude: float | None = Field(default=None, ge=-180, le=180)
     nearest_police_station: str | None = None
-    claimed_amount: float = Field(default=0, ge=0)
+    claimed_amount: float = Field(gt=0, le=100_000_000, allow_inf_nan=False)
 
 
 class ClaimOut(BaseModel):

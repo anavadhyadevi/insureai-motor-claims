@@ -18,6 +18,13 @@ def headers(token):
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_cors_credentials_for_localhost_origin(client):
+    response = client.get("/api/health", headers={"Origin": "http://localhost:3000"})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 def policy(client, token, suffix="A"):
     today = date.today()
     response = client.post("/api/policies", headers=headers(token), json={
@@ -47,6 +54,23 @@ def test_auth_policy_claim_ownership(client):
     assert client.get("/api/claims").status_code == 401
     assert client.get("/api/policies", headers=headers(owner_token)).json()[0]["policy_id"] == p["policy_id"]
     assert client.get("/api/claims", headers=headers(other_token)).json() == []
+
+
+def test_claimed_amount_validation_and_amount_above_sum_insured(client):
+    token = register(client)
+    p = policy(client, token, "AMOUNT")
+    base = {"policy_id": p["policy_id"], "incident_date": date.today().isoformat(),
+            "incident_description": "Vehicle incident"}
+
+    for value in (0, -1, "not-a-number", 100_000_001):
+        response = client.post("/api/claims", headers=headers(token), json={**base, "claimed_amount": value})
+        assert response.status_code == 422
+
+    valid = client.post("/api/claims", headers=headers(token), json={**base, "claimed_amount": 12000})
+    assert valid.status_code == 201, valid.text
+    above_sum_insured = client.post("/api/claims", headers=headers(token),
+                                    json={**base, "claimed_amount": 400001})
+    assert above_sum_insured.status_code == 201, above_sum_insured.text
 
 
 def test_compatibility_response_formats(client, db_session, monkeypatch):
