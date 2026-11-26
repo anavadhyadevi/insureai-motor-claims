@@ -26,6 +26,7 @@ from backend.models import AuditLog, Claim, Policy, User
 from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review, user_documents
 from backend.schemas import AskInput
 from backend.security import COOKIE_NAME, csrf_token, current_user, require_roles
+from backend.security_log import log_security_event
 import jwt
 from backend.services import rag
 from backend.services.vision import analyse
@@ -36,6 +37,18 @@ ensure_claim_document_metadata_columns()
 ensure_user_phone_column()
 ensure_session_tables()
 app = FastAPI(title="InsureAI Motor Claims API", version="1.0.0")
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, _exc: Exception):
+    context = getattr(request.state, "auth_context", None)
+    log_security_event("unhandled_server_error",
+                       user_id=context.user.user_id if context else None,
+                       session_id=context.session.id if context else None,
+                       ip=request.client.host if request.client else None, level=40)
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+
+
 @app.middleware("http")
 async def cookie_csrf_protection(request: Request, call_next):
     state_changing = request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"}

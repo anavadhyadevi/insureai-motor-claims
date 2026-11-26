@@ -9,6 +9,7 @@ from backend.models import AuthEvent, User, UserSession
 from backend.schemas import LoginInput, UserCreate, UserOut, UserProfileUpdate
 from backend.config import settings
 from backend.security import COOKIE_NAME, create_session, csrf_token, current_user, get_auth_context, hash_password, verify_password, AuthContext
+from backend.security_log import log_security_event
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -29,9 +30,13 @@ def register(payload: UserCreate, request: Request, db: Session = Depends(get_db
 def login(payload: LoginInput, request: Request, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     if not user or not verify_password(payload.password, user.password_hash):
+        log_security_event("login_failure", user_id=user.user_id if user else None,
+                           ip=request.client.host if request.client else None, level=40)
         raise HTTPException(401, "Invalid email or password")
-    _, token = create_session(db, user, request.headers.get("user-agent"))
+    session, token = create_session(db, user, request.headers.get("user-agent"))
     db.commit()
+    log_security_event("login_success", user_id=user.user_id, session_id=session.id,
+                       ip=request.client.host if request.client else None)
     return {"access_token": token, "token_type": "bearer", "user": UserOut.model_validate(user)}
 
 
@@ -39,11 +44,17 @@ def login(payload: LoginInput, request: Request, db: Session = Depends(get_db)):
 def dashboard_login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     if not user or not verify_password(payload.password, user.password_hash):
+        log_security_event("login_failure", user_id=user.user_id if user else None,
+                           ip=request.client.host if request.client else None, level=40)
         raise HTTPException(401, "Invalid email or password")
     if user.role not in {"investigator", "admin"}:
+        log_security_event("role_check_denial", user_id=user.user_id,
+                           ip=request.client.host if request.client else None, level=40)
         raise HTTPException(403, "This dashboard is available to investigator accounts only")
     session, token = create_session(db, user, request.headers.get("user-agent"))
     db.commit()
+    log_security_event("login_success", user_id=user.user_id, session_id=session.id,
+                       ip=request.client.host if request.client else None)
     response.set_cookie(COOKIE_NAME, token, httponly=True, secure=settings.session_cookie_secure,
                         samesite=settings.session_cookie_samesite, max_age=settings.jwt_expire_minutes * 60,
                         path="/api")
@@ -58,6 +69,7 @@ def logout(response: Response, context: AuthContext = Depends(get_auth_context),
         db.add(AuthEvent(event="logout", user_id=context.user.user_id,
                          session_id=context.session.id, timestamp=now))
         db.commit()
+        log_security_event("logout", user_id=context.user.user_id, session_id=context.session.id)
     response.delete_cookie(COOKIE_NAME, path="/api", secure=settings.session_cookie_secure,
                            httponly=True, samesite=settings.session_cookie_samesite)
     return {"status": "logged_out"}
@@ -73,6 +85,8 @@ def logout_all(response: Response, context: AuthContext = Depends(get_auth_conte
         db.add(AuthEvent(event="logout" if session.id == context.session.id else "revocation",
                          user_id=context.user.user_id, session_id=session.id, timestamp=now))
     db.commit()
+    for session in active:
+        log_security_event("session_revoke", user_id=context.user.user_id, session_id=session.id)
     response.delete_cookie(COOKIE_NAME, path="/api", secure=settings.session_cookie_secure,
                            httponly=True, samesite=settings.session_cookie_samesite)
     return {"status": "logged_out_all", "revoked": len(active)}

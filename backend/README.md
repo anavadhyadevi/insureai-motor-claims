@@ -29,6 +29,10 @@ Register at `POST /api/auth/register` and phone-login at `POST /api/auth/login`;
 
 Sessions expire after the configured JWT lifetime or 30 minutes idle by default (`SESSION_IDLE_MINUTES`). Authenticated activity updates at most once per minute. Set `SESSION_COOKIE_SECURE=false` for local HTTP and `true` behind production HTTPS; `SESSION_COOKIE_SAMESITE` and `DASHBOARD_ORIGIN` configure cookie/CORS behavior. CORS origins remain an explicit comma-separated allowlist. Before the additive sessions/auth_events tables are created on an existing database, back up the database and verify the backup integrity. Login, logout, and forced revocation are written to `auth_events` without tokens or personal details.
 
+## Security log
+
+Security events are written to `logs/security.log` at the repository root as one JSON object per line. Each line contains a UTC ISO 8601 `timestamp`, `level`, `event`, `user_id`, `session_id`, `claim_id`, and `ip`; unavailable identifiers are `null`. The file rotates at 1 MB and keeps five backup files. The log deliberately excludes credentials, tokens, personal details, filenames, extracted text, and fraud values.
+
 ## Endpoints
 
 | Method and path | Purpose / access |
