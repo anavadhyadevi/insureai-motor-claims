@@ -58,7 +58,7 @@ async def cookie_csrf_protection(request: Request, call_next):
 
 
 app.add_middleware(CORSMiddleware, allow_origins=list(dict.fromkeys(settings.allowed_origins + [settings.dashboard_origin])),
-                   allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 
 @app.middleware("http")

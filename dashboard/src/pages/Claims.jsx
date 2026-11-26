@@ -6,6 +6,11 @@ function formatDate(value) {
   return value ? new Date(value).toLocaleDateString() : '—';
 }
 
+function formatAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
+}
+
 export default function Claims({ token }) {
   const navigate = useNavigate();
   const [claims, setClaims] = useState([]);
@@ -47,7 +52,7 @@ export default function Claims({ token }) {
                   <td className="claim-id">#{claim.claim_id}</td>
                   <td>{claim.vehicle_number || '—'}</td>
                   <td>{formatDate(claim.incident_date)}</td>
-                  <td>₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</td>
+                  <td>{formatAmount(claim.claimed_amount)}{Number(claim.claimed_amount) > Number(claim.sum_insured) && <small className="text-muted">Exceeds sum insured</small>}</td>
                   <td>{claim.risk_level || (claim.fraud_status === 'not run' ? 'Unavailable' : 'Not checked')}</td>
                   <td><span className="status-pill">{claim.status}</span></td>
                 </tr>

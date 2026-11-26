@@ -54,6 +54,7 @@ def summary(_user: User = Depends(require_roles("investigator")), db: Session = 
     recent_cases = [{"claim_id": claim.claim_id, "status": claim.status,
                      "incident_date": claim.incident_date, "created_at": claim.created_at,
                      "claimed_amount": claim.claimed_amount,
+                     "sum_insured": claim.policy.sum_insured,
                      "vehicle_number": claim.policy.vehicle_number,
                      "priority": risk_by_claim.get(claim.claim_id) == "High"}
                     for claim in recent]
@@ -72,7 +73,8 @@ def queue(_user: User = Depends(require_roles("investigator", "admin")), db: Ses
                           .order_by(FraudResult.checked_at.desc()))
         level = risk_level(fraud.fraud_score) if fraud else None
         rows.append({"claim_id": claim.claim_id, "status": claim.status, "incident_date": claim.incident_date,
-                     "claimed_amount": claim.claimed_amount, "vehicle_number": claim.policy.vehicle_number,
+                     "claimed_amount": claim.claimed_amount, "sum_insured": claim.policy.sum_insured,
+                     "vehicle_number": claim.policy.vehicle_number,
                      "fraud_score": fraud.fraud_score if fraud else None,
                      "score_percent": fraud.fraud_score * 100 if fraud and fraud.fraud_score is not None else None,
                      "risk_level": level, "priority": level == "High",
