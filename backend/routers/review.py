@@ -6,6 +6,7 @@ from backend.database import get_db
 from backend.models import AuditLog, Claim, CoverageResult, Decision, FraudResult, Notification, Recommendation, User
 from backend.schemas import DecisionInput
 from backend.security import require_roles
+from backend.security_log import log_security_event
 from backend.services.audit import record
 from backend.services.fraud import risk_level
 
@@ -19,7 +20,7 @@ DOCUMENT_CONTENTS_NOT_VERIFIED = {
 }
 
 
-def _refuse_decision(db: Session, claim: Claim, decision: str):
+def _refuse_decision(db: Session, claim: Claim, decision: str, user_id: int | None = None):
     if claim.status in {"Approved", "Rejected"}:
         message = f"Claim is already {claim.status}; decisions are final."
     else:
@@ -27,6 +28,7 @@ def _refuse_decision(db: Session, claim: Claim, decision: str):
     record(db, claim, "system", "decision-guard", "decision_refused",
            {"attempted_decision": decision, "current_status": claim.status})
     db.commit()
+    log_security_event("decision_refused", user_id=user_id, claim_id=claim.claim_id)
     raise HTTPException(409, message)
 
 
@@ -114,9 +116,10 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
     if not claim:
         raise HTTPException(404, "Claim not found")
     if claim.status not in DECIDABLE_STATUSES:
-        _refuse_decision(db, claim, payload.decision)
+        _refuse_decision(db, claim, payload.decision, user.user_id)
     rec = db.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id).order_by(Recommendation.created_at.desc()))
     if not rec:
+        log_security_event("decision_refused", user_id=user.user_id, claim_id=claim_id)
         raise HTTPException(409, "Submit the claim for AI recommendation before recording a decision")
     recommended_decision = {"proceed": "approve", "request_documents": "request_documents"}.get(rec.route)
     override = recommended_decision is not None and payload.decision != recommended_decision
@@ -130,7 +133,7 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
     ).values(status=status).execution_options(synchronize_session=False))
     if updated.rowcount != 1:
         db.refresh(claim)
-        _refuse_decision(db, claim, payload.decision)
+        _refuse_decision(db, claim, payload.decision, user.user_id)
     claim.status = status
     decision = Decision(claim_id=claim_id, recommendation_id=rec.recommendation_id,
                         investigator_id=user.user_id, decision=payload.decision, overrides_ai=override,
@@ -141,5 +144,6 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
     db.add(Notification(user_id=claim.policy.user_id, claim_id=claim_id,
                         message=f"Your claim status is now {status}.", is_read=False))
     db.commit()
+    log_security_event("claim_decision", user_id=user.user_id, claim_id=claim_id)
     return {"decision_id": decision.decision_id, "claim_id": claim_id, "status": status,
             "overrides_ai": override, **DOCUMENT_CONTENTS_NOT_VERIFIED}

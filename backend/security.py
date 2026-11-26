@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.database import get_db
 from backend.models import AuthEvent, User, UserSession
+from backend.security_log import log_security_event
 
 passwords = CryptContext(schemes=["argon2"], deprecated="auto")
 bearer = HTTPBearer(auto_error=False)
@@ -93,7 +94,9 @@ def auth_context(request: Request, creds: HTTPAuthorizationCredentials | None,
 
 def get_auth_context(request: Request, creds: HTTPAuthorizationCredentials | None = Depends(bearer),
                      db: Session = Depends(get_db)) -> AuthContext:
-    return auth_context(request, creds, db)
+    context = auth_context(request, creds, db)
+    request.state.auth_context = context
+    return context
 
 
 def current_user(context: AuthContext = Depends(get_auth_context)) -> User:
@@ -105,8 +108,12 @@ def current_session(context: AuthContext = Depends(get_auth_context)) -> UserSes
 
 
 def require_roles(*roles: str):
-    def dependency(user: User = Depends(current_user)) -> User:
+    def dependency(request: Request, user: User = Depends(current_user)) -> User:
         if user.role not in roles:
+            context = getattr(request.state, "auth_context", None)
+            log_security_event("role_check_denial", user_id=user.user_id,
+                               session_id=context.session.id if context else None,
+                               ip=request.client.host if request.client else None, level=40)
             raise HTTPException(403, "Insufficient role")
         return user
     return dependency
