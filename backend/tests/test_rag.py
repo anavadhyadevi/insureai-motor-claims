@@ -8,6 +8,7 @@ def _retriever(answer="Grounded answer"):
         chunks = pd.DataFrame([{
             "chunk_id": "chunk-1",
             "source_file": "bajaj_package_addons",
+            "text": "The policy covers the listed add-on subject to its terms.",
         }])
 
         def answer(self, _question, llm_fn, k=5):
@@ -86,7 +87,11 @@ def test_rag_success_returns_display_sources(client, monkeypatch):
     assert response.status_code == 200
     assert response.json() == {
         "answer": "Grounded answer",
-        "sources": ["Bajaj Allianz — bajaj_package_addons.pdf, pp. 12–13"],
+        "sources": [{
+            "insurer": "Bajaj Allianz", "filename": "bajaj_package_addons.pdf",
+            "page_start": 12, "page_end": 13,
+            "passage": "The policy covers the listed add-on subject to its terms.",
+        }],
     }
 
 

@@ -66,19 +66,25 @@ def _groq_answer(prompt: str) -> str:
         raise _ProviderUnavailable("Groq request failed") from exc
 
 
-def _display_sources(retriever, sources: list[dict]) -> list[str]:
+def _display_sources(retriever, sources: list[dict]) -> list[dict]:
     rows = retriever.chunks
     output = []
     for source in sources:
         matches = rows[rows["chunk_id"] == source["chunk_id"]]
         if matches.empty:
             continue
-        source_file = Path(str(matches.iloc[0]["source_file"])).name
+        chunk = matches.iloc[0]
+        source_file = Path(str(chunk["source_file"])).name
         if not Path(source_file).suffix:
             source_file += ".md" if "faq" in source_file.lower() else ".pdf"
         start, end = source["page_start"], source["page_end"]
-        page = f"p. {start}" if start == end else f"pp. {start}–{end}"
-        output.append(f"{source['insurer']} — {source_file}, {page}")
+        output.append({
+            "insurer": source.get("insurer", chunk.get("insurer", "Policy")),
+            "filename": source_file,
+            "page_start": start,
+            "page_end": end,
+            "passage": str(chunk.get("text", "")),
+        })
     return output
 
 

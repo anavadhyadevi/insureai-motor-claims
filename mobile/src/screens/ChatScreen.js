@@ -1,14 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity,
-  KeyboardAvoidingView, Platform, Animated, ScrollView,
+  KeyboardAvoidingView, Platform, Animated, ScrollView, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
 import { suggestedQuestions } from '../data/mockData';
-import { askRAG, ApiError } from '../data/apiClient';
+import { askRAG, ApiError, getPolicySourceUrl } from '../data/apiClient';
 import { useTheme } from '../data/themeStore';
 import { useI18n } from '../data/i18n';
 import { formatAssistantText } from '../data/chatText.mjs';
@@ -52,6 +52,9 @@ export default function ChatScreen() {
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [sourceOpenError, setSourceOpenError] = useState('');
+  const [expandedSources, setExpandedSources] = useState({});
+  const [sourcesWithMore, setSourcesWithMore] = useState({});
   const flatListRef = useRef(null);
 
   const sendMessage = async (text) => {
@@ -81,6 +84,14 @@ export default function ChatScreen() {
     const assistantAnswer = isUser ? { blocks: [], sources: [] } : formatAssistantText(item.text, item.sources || []);
     const answerBlocks = assistantAnswer.blocks;
     const sources = assistantAnswer.sources;
+    const openSource = async (source) => {
+      try {
+        setSourceOpenError('');
+        await Linking.openURL(getPolicySourceUrl(source.filename, source.page_start));
+      } catch {
+        setSourceOpenError('Unable to open this policy PDF. The cited passage is shown below.');
+      }
+    };
     return (
       <View style={[styles.messageRow, isUser && styles.messageRowUser]}>
         {!isUser && (
@@ -102,7 +113,42 @@ export default function ChatScreen() {
             ))}
             {sources.length > 0 && <View style={[styles.sourcesBlock, { borderTopColor: colors.borderLight }]}>
               <Text style={[styles.sourcesTitle, { color: colors.textSecondary }]}>Sources</Text>
-              {sources.map((source, index) => <Text key={`${source}-${index}`} style={[styles.sourceLine, { color: colors.textSecondary }]}>{index + 1}. {source}</Text>)}
+              {sources.map((source, index) => {
+                const sourceKey = `${item.id}-${source.filename}-${source.page_start}-${index}`;
+                const expanded = !!expandedSources[sourceKey];
+                const passage = typeof source.passage === 'string' ? source.passage : '';
+                const hasMore = passage.length > 150 || !!sourcesWithMore[sourceKey];
+                const preview = passage.length > 150 ? `${passage.slice(0, 150).trimEnd()}…` : passage;
+                const page = source.page_start === source.page_end
+                  ? `p. ${source.page_start}` : `pp. ${source.page_start}–${source.page_end}`;
+                const label = `${index + 1}. ${source.insurer} — ${source.filename}, ${page}`;
+                return <View key={sourceKey} style={styles.sourceItem}>
+                  {source.filename?.toLowerCase().endsWith('.pdf')
+                    ? <TouchableOpacity accessibilityRole="link" accessibilityLabel={`Open ${label}`}
+                      onPress={() => openSource(source)}>
+                      <Text style={[styles.sourceLine, styles.sourceLink, { color: colors.secondary }]}>{label}</Text>
+                    </TouchableOpacity>
+                    : <Text style={[styles.sourceLine, { color: colors.textSecondary }]}>{label}</Text>}
+                  {!!passage && <>
+                    <Text style={[styles.sourcePassage, { color: colors.textSecondary }]}
+                      numberOfLines={expanded ? undefined : 3}
+                      onTextLayout={event => {
+                        if (!expanded && !sourcesWithMore[sourceKey] && event.nativeEvent.lines.length >= 3) {
+                          setSourcesWithMore(previous => previous[sourceKey] ? previous : { ...previous, [sourceKey]: true });
+                        }
+                      }}>
+                      {expanded ? passage : preview}
+                    </Text>
+                    {hasMore && <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={expanded ? 'Show less cited passage' : 'Show more cited passage'}
+                      onPress={() => setExpandedSources(previous => ({ ...previous, [sourceKey]: !previous[sourceKey] }))}>
+                      <Text style={[styles.sourceToggle, { color: colors.secondary }]}>{expanded ? 'Show less' : 'Show more'}</Text>
+                    </TouchableOpacity>}
+                  </>}
+                </View>;
+              })}
+              {!!sourceOpenError && <Text accessibilityRole="alert" style={[styles.sourceLine, { color: colors.textSecondary }]}>{sourceOpenError}</Text>}
             </View>}
           </>}
         </View>
@@ -210,6 +256,10 @@ const styles = StyleSheet.create({
   sourcesBlock: { borderTopWidth: 1, marginTop: Spacing.xs, paddingTop: Spacing.sm },
   sourcesTitle: { fontSize: FontSize.xs, fontFamily: Fonts.bold, marginBottom: 2 },
   sourceLine: { fontSize: FontSize.xs, lineHeight: 16, fontFamily: Fonts.regular },
+  sourceItem: { marginTop: Spacing.xs },
+  sourceLink: { textDecorationLine: 'underline' },
+  sourcePassage: { fontSize: FontSize.xs, lineHeight: 17, marginTop: 2, fontFamily: Fonts.regular },
+  sourceToggle: { fontSize: FontSize.xs, lineHeight: 17, fontFamily: Fonts.semibold, marginTop: 2 },
   typingRow: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: Spacing.md },
   typingBubble: {
     flexDirection: 'row', backgroundColor: Colors.white, borderRadius: Radius.lg,
