@@ -63,6 +63,32 @@ function formatDate(value) {
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
 }
 
+function formatMoney(value) {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+  if (!match) return '—';
+  const whole = match[2];
+  const grouped = whole.length > 3
+    ? `${whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${whole.slice(-3)}`
+    : whole;
+  return `₹${match[1]}${grouped}.${(match[3] || '').padEnd(2, '0')}`;
+}
+
+function ApprovalBreakdown({ breakdown, approvedAmount, colors }) {
+  if (!breakdown) {
+    return <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Breakdown unavailable for this decision</Text>;
+  }
+  return <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
+    <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Approved amount breakdown</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{DOCUMENT_NAMES[breakdown.source_document_type] || 'Estimate or invoice'}: {formatMoney(breakdown.source_amount)}</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Policy deductible: − {formatMoney(breakdown.deductible)}</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>After deductible: {formatMoney(breakdown.amount_after_deductible)}</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Sum insured cap: {formatMoney(breakdown.capped_amount)} (limit {formatMoney(breakdown.sum_insured)})</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Investigator adjustment: {formatMoney(breakdown.adjustment_amount)}</Text>
+    {breakdown.adjustment_reason ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Adjustment reason: {breakdown.adjustment_reason}</Text> : null}
+    <Text style={[styles.detailLine, styles.approvalBreakdownTotal, { color: colors.text }]}>Approved amount: {formatMoney(approvedAmount || breakdown.approved_amount)}</Text>
+  </View>;
+}
+
 function groupPhotoFindings(findings = []) {
   return findings.reduce((groups, finding) => {
     if (!Number.isInteger(finding.document_id) || !Array.isArray(finding.box) || finding.box.length !== 4) {
@@ -226,6 +252,10 @@ export default function ClaimDetailsScreen({ route, navigation }) {
                 ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text>
                 : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No written reason was provided. The system&apos;s assessment is shown below.</Text>)
               : null}
+            {explanation.decision.outcome === 'Approved' ? <ApprovalBreakdown
+              breakdown={explanation.decision.approval_breakdown}
+              approvedAmount={explanation.decision.approved_amount}
+              colors={colors} /> : null}
             <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How the system assessed your claim</Text>
             {explanation.system_assessment?.length
               ? explanation.system_assessment.map((item, index) => <Text key={`assessment-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>• {item}</Text>)
@@ -324,6 +354,9 @@ const styles = StyleSheet.create({
   loading: { marginVertical: Spacing.xl },
   error: { fontSize: FontSize.sm, marginBottom: Spacing.md },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base, marginBottom: Spacing.md },
+  approvalBreakdown: { marginTop: Spacing.md, padding: Spacing.sm, borderWidth: 1, borderRadius: Radius.md },
+  approvalBreakdownTitle: { fontFamily: Fonts.semibold, marginBottom: Spacing.xs },
+  approvalBreakdownTotal: { fontFamily: Fonts.bold, marginTop: Spacing.xs },
   sectionTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, marginBottom: Spacing.md },
   body: { fontSize: FontSize.base, lineHeight: 22, marginBottom: Spacing.xs },
   finding: { borderBottomWidth: 1, paddingVertical: Spacing.md },

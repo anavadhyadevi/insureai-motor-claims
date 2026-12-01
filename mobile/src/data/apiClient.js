@@ -91,6 +91,13 @@ export async function getUserDocumentImageSource(documentId) {
 }
 
 export const listPolicies = () => request('/api/policies');
+export function getPolicySourceUrl(filename, pageStart) {
+  if (!API_BASE) throw new Error('EXPO_PUBLIC_API_URL is not configured.');
+  const safeFilename = encodeURIComponent(filename);
+  const pageHint = Number.isInteger(Number(pageStart)) && Number(pageStart) > 0
+    ? `#page=${Number(pageStart)}` : '';
+  return `${API_BASE}/api/policies/source/${safeFilename}${pageHint}`;
+}
 export const createPolicy = (policy) => request('/api/policies', json('POST', policy));
 export const createClaim = (claim) => request('/api/claims', json('POST', claim));
 export const listClaims = () => request('/api/claims');

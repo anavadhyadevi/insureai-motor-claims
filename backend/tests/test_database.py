@@ -43,3 +43,23 @@ def test_phone_migration_adds_nullable_column_to_existing_users_table():
     assert "phone" in columns
     assert existing == ("Existing User", None)
     engine.dispose()
+
+
+def test_approval_migration_adds_only_nullable_columns_idempotently():
+    from backend.database import ensure_claim_approval_columns
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE claims (claim_id INTEGER PRIMARY KEY, status TEXT NOT NULL)"))
+        connection.execute(text("INSERT INTO claims (claim_id, status) VALUES (1, 'Approved')"))
+    ensure_claim_approval_columns(engine)
+    ensure_claim_approval_columns(engine)
+    with engine.connect() as connection:
+        columns = {column["name"]: column for column in inspect(connection).get_columns("claims")}
+        row = connection.execute(text(
+            "SELECT status, approved_amount, approval_breakdown FROM claims WHERE claim_id = 1"
+        )).one()
+    assert set(columns) == {"claim_id", "status", "approved_amount", "approval_breakdown"}
+    assert columns["approved_amount"]["nullable"] and columns["approval_breakdown"]["nullable"]
+    assert row == ("Approved", None, None)
+    engine.dispose()

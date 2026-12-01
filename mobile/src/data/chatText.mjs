@@ -17,6 +17,14 @@ function inlineSegments(text, citationNumbers) {
   return segments;
 }
 
+function cleanCitationPassage(source) {
+  if (!source || typeof source !== 'object' || typeof source.passage !== 'string') return source;
+  const passage = source.passage
+    .replace(/^\s*(?:\[[^\]\r\n]*\|[^\]\r\n]*\]\s*)+/, '')
+    .trim();
+  return { ...source, passage };
+}
+
 export function formatAssistantText(input = '', sourceList = []) {
   const cleaned = String(input).replace(/\*\*/g, '').replace(/\*/g, '').trim();
   const citationNumbers = new Map();
@@ -27,7 +35,7 @@ export function formatAssistantText(input = '', sourceList = []) {
     const sourceNumber = Number(match[1]);
     if (sourceNumber < 1 || sourceNumber > sourceList.length || citationNumbers.has(sourceNumber)) continue;
     citationNumbers.set(sourceNumber, citationNumbers.size + 1);
-    citedSources.push(sourceList[sourceNumber - 1]);
+    citedSources.push(cleanCitationPassage(sourceList[sourceNumber - 1]));
   }
   const blocks = [];
   let paragraph = [];

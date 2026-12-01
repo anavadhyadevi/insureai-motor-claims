@@ -15,6 +15,7 @@ from backend.services.privacy import (
 from backend.services.decision import REQUIRED
 from backend.services.claim_xai import find_claim_counterfactual
 from backend.services.extraction import normalize_extracted_fields
+from backend.services.approval import money_text
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
@@ -57,6 +58,8 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
             "decided_by": "Claims investigator" if decision else "Claims processing",
             "decided_at": decision.decided_at if decision else claim.updated_at,
             "reason": decision.reason if decision else None,
+            "approved_amount": money_text(claim.approved_amount) if claim.approved_amount is not None else None,
+            "approval_breakdown": claim.approval_breakdown,
         }
         result["next_steps"] = (["Upload the missing documents: " + ", ".join(missing) + "."] if missing
                                  else ["Contact your insurer for help with your claim."])
@@ -96,6 +99,8 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
                 "decided_by": investigator.name if investigator else "Claims processing",
                 "decided_at": decision.decided_at if decision else claim.updated_at,
                 "reason": decision.reason if decision else None,
+                "approved_amount": money_text(claim.approved_amount) if claim.approved_amount is not None else None,
+                "approval_breakdown": claim.approval_breakdown,
             }
     return result
 

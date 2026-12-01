@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
-import { apiRequest } from './api';
+import { apiRequest, configureCsrfToken } from './api';
 import Claims from './pages/Claims';
 import ClaimDetail from './pages/ClaimDetail';
 import Overview from './pages/Overview';
@@ -16,14 +16,15 @@ function Login({ onLogin }) {
     setError('');
     setBusy(true);
     try {
-      const result = await apiRequest('/api/auth/login', null, {
+      const result = await apiRequest('/api/auth/dashboard-login', null, {
         method: 'POST', body: JSON.stringify({ email, password }),
       });
-      if (result.user?.role !== 'investigator') {
+      if (!['investigator', 'admin'].includes(result.user?.role)) {
         setError('This dashboard is available to investigator accounts only.');
         return;
       }
-      onLogin(result.access_token, result.user);
+      configureCsrfToken(result.csrf_token);
+      onLogin(result.user);
     } catch (requestError) {
       setError(requestError.message || 'Unable to sign in.');
     } finally {
@@ -51,19 +52,20 @@ function NotificationPanel({ open, onClose, cases, onSelect }) {
     <div className={`notif-panel ${open ? 'open' : ''}`}>
       <div className="notif-panel-header">
         <h3>Notifications</h3>
-        <button className="notif-panel-close" onClick={onClose} aria-label="Close">✕</button>
+        <button className="notif-panel-close" type="button" onClick={onClose} aria-label="Close">✕</button>
       </div>
       <div className="notif-panel-body">
         {cases.length === 0 ? (
           <p className="notif-panel-empty">No recent activity.</p>
-        ) : cases.map((c, i) => (
-          <div className="notif-panel-item" key={c.claim_id || i} onClick={() => { onSelect(c.claim_id); onClose(); }}>
-            <span className={`notif-panel-dot ${c.is_priority ? 'recent-priority' : 'recent-standard'}`} />
-            <div className="notif-panel-text">
-              <div className="notif-panel-title">Claim #{c.claim_id}</div>
-              <div className="notif-panel-desc">{c.status} · {c.risk_level || 'Unknown'} risk</div>
-              <div className="notif-panel-time">{c.vehicle_number}</div>
-            </div>
+        ) : cases.map((item, index) => (
+          <div className="notif-panel-item" key={item.claim_id || index}
+            onClick={() => { onSelect(item.claim_id); onClose(); }}>
+            <span className={`notif-panel-dot ${item.is_priority ? 'recent-priority' : 'recent-standard'}`} />
+            <span className="notif-panel-text">
+              <span className="notif-panel-title">Claim #{item.claim_id}</span>
+              <span className="notif-panel-desc">{item.status} · {item.risk_level || 'Unknown'} risk</span>
+              <span className="notif-panel-time">{item.vehicle_number}</span>
+            </span>
           </div>
         ))}
       </div>
@@ -72,15 +74,7 @@ function NotificationPanel({ open, onClose, cases, onSelect }) {
 }
 
 export default function App() {
-  const [session, setSession] = useState(() => {
-    const token = sessionStorage.getItem('insureai-investigator-token');
-    try {
-      const user = JSON.parse(sessionStorage.getItem('insureai-investigator-user') || 'null');
-      return token && user?.role === 'investigator' ? { token, user } : null;
-    } catch {
-      return null;
-    }
-  });
+  const [session, setSession] = useState(null);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('insureai-theme') === 'dark');
   const [notifOpen, setNotifOpen] = useState(false);
   const [recentCases, setRecentCases] = useState([]);
@@ -90,38 +84,56 @@ export default function App() {
     localStorage.setItem('insureai-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
-  const loadRecentCases = useCallback(async () => {
-    if (!session) return;
-    try {
-      const data = await apiRequest('/api/claims/overview', session.token);
-      setRecentCases(data.recent_cases || []);
-    } catch { /* silent */ }
-  }, [session]);
-
-  useEffect(() => { loadRecentCases(); }, [loadRecentCases]);
-
-  function logout() {
-    sessionStorage.removeItem('insureai-investigator-token');
-    sessionStorage.removeItem('insureai-investigator-user');
+  function clearSession() {
+    configureCsrfToken(null);
     setSession(null);
   }
 
   useEffect(() => {
-    window.addEventListener('insureai-auth-expired', logout);
-    return () => window.removeEventListener('insureai-auth-expired', logout);
+    let active = true;
+    async function restore() {
+      try {
+        const [user, csrf] = await Promise.all([
+          apiRequest('/api/auth/me'), apiRequest('/api/auth/csrf'),
+        ]);
+        if (active && ['investigator', 'admin'].includes(user.role)) {
+          configureCsrfToken(csrf.csrf_token);
+          setSession({ user });
+        }
+      } catch { /* A missing or expired cookie leaves the sign-in form available. */ }
+    }
+    restore();
+    window.addEventListener('insureai-auth-expired', clearSession);
+    return () => {
+      active = false;
+      window.removeEventListener('insureai-auth-expired', clearSession);
+    };
   }, []);
 
-  function login(token, user) {
-    sessionStorage.setItem('insureai-investigator-token', token);
-    sessionStorage.setItem('insureai-investigator-user', JSON.stringify(user));
-    setSession({ token, user });
+  const loadRecentCases = useCallback(async () => {
+    if (!session) return;
+    try {
+      const summary = await apiRequest('/api/review/summary');
+      setRecentCases(summary.recent_cases || []);
+    } catch { /* The notification panel can stay empty if summary data is unavailable. */ }
+  }, [session]);
+
+  useEffect(() => { loadRecentCases(); }, [loadRecentCases]);
+
+  async function logout() {
+    try { await apiRequest('/api/auth/logout', null, { method: 'POST' }); } catch { /* Expired cookies are cleared locally. */ }
+    clearSession();
+  }
+
+  function login(user) {
+    setSession({ user });
   }
 
   const navigate = useNavigate();
 
   if (!session) return <Login onLogin={login} />;
 
-  const pendingCount = recentCases.filter(c => c.status === 'Under review' || c.status === 'Pending').length;
+  const pendingCount = recentCases.filter(item => item.status === 'Under review' || item.status === 'Pending').length;
 
   return (
     <div className="layout">
@@ -140,11 +152,11 @@ export default function App() {
           </NavLink>
         </nav>
         <div className="sidebar-actions">
-          <button className="notif-bell" type="button" onClick={() => setNotifOpen(o => !o)} aria-label="Notifications" title="Notifications">
+          <button className="notif-bell" type="button" onClick={() => setNotifOpen(open => !open)} aria-label="Notifications" title="Notifications">
             &#128276;
             {pendingCount > 0 && <span className="notif-bell-dot" />}
           </button>
-          <button className="theme-toggle" type="button" onClick={() => setDarkMode(d => !d)} aria-label="Toggle theme" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+          <button className="theme-toggle" type="button" onClick={() => setDarkMode(dark => !dark)} aria-label="Toggle theme" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
             {darkMode ? '☀' : '☾'}
           </button>
         </div>
@@ -154,13 +166,14 @@ export default function App() {
           <button className="logout-btn" type="button" onClick={logout}>Sign out</button>
         </div>
       </aside>
-      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} cases={recentCases} onSelect={(id) => navigate(`/claims/${id}`)} />
+      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} cases={recentCases}
+        onSelect={claimId => navigate(`/claims/${claimId}`)} />
       <main className="main">
         <Routes>
           <Route path="/" element={<Navigate to="/overview" replace />} />
-          <Route path="/overview" element={<Overview token={session.token} />} />
-          <Route path="/claims" element={<Claims token={session.token} />} />
-          <Route path="/claims/:id" element={<ClaimDetail token={session.token} />} />
+          <Route path="/overview" element={<Overview />} />
+          <Route path="/claims" element={<Claims />} />
+          <Route path="/claims/:id" element={<ClaimDetail />} />
           <Route path="*" element={<Navigate to="/claims" replace />} />
         </Routes>
       </main>
