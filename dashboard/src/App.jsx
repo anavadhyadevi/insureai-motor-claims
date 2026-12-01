@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { apiRequest, configureCsrfToken } from './api';
 import Claims from './pages/Claims';
 import ClaimDetail from './pages/ClaimDetail';
@@ -47,8 +47,42 @@ function Login({ onLogin }) {
   );
 }
 
+function NotificationPanel({ open, onClose, cases, onSelect }) {
+  return (
+    <div className={`notif-panel ${open ? 'open' : ''}`}>
+      <div className="notif-panel-header">
+        <h3>Notifications</h3>
+        <button className="notif-panel-close" type="button" onClick={onClose} aria-label="Close">✕</button>
+      </div>
+      <div className="notif-panel-body">
+        {cases.length === 0 ? (
+          <p className="notif-panel-empty">No recent activity.</p>
+        ) : cases.map((item, index) => (
+          <div className="notif-panel-item" key={item.claim_id || index}
+            onClick={() => { onSelect(item.claim_id); onClose(); }}>
+            <span className={`notif-panel-dot ${item.is_priority ? 'recent-priority' : 'recent-standard'}`} />
+            <span className="notif-panel-text">
+              <span className="notif-panel-title">Claim #{item.claim_id}</span>
+              <span className="notif-panel-desc">{item.status} · {item.risk_level || 'Unknown'} risk</span>
+              <span className="notif-panel-time">{item.vehicle_number}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('insureai-theme') === 'dark');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [recentCases, setRecentCases] = useState([]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
+    localStorage.setItem('insureai-theme', darkMode ? 'dark' : 'light');
+  }, [darkMode]);
 
   function clearSession() {
     configureCsrfToken(null);
@@ -76,6 +110,16 @@ export default function App() {
     };
   }, []);
 
+  const loadRecentCases = useCallback(async () => {
+    if (!session) return;
+    try {
+      const summary = await apiRequest('/api/review/summary');
+      setRecentCases(summary.recent_cases || []);
+    } catch { /* The notification panel can stay empty if summary data is unavailable. */ }
+  }, [session]);
+
+  useEffect(() => { loadRecentCases(); }, [loadRecentCases]);
+
   async function logout() {
     try { await apiRequest('/api/auth/logout', null, { method: 'POST' }); } catch { /* Expired cookies are cleared locally. */ }
     clearSession();
@@ -85,7 +129,11 @@ export default function App() {
     setSession({ user });
   }
 
+  const navigate = useNavigate();
+
   if (!session) return <Login onLogin={login} />;
+
+  const pendingCount = recentCases.filter(item => item.status === 'Under review' || item.status === 'Pending').length;
 
   return (
     <div className="layout">
@@ -103,12 +151,23 @@ export default function App() {
             Review Queue
           </NavLink>
         </nav>
+        <div className="sidebar-actions">
+          <button className="notif-bell" type="button" onClick={() => setNotifOpen(open => !open)} aria-label="Notifications" title="Notifications">
+            &#128276;
+            {pendingCount > 0 && <span className="notif-bell-dot" />}
+          </button>
+          <button className="theme-toggle" type="button" onClick={() => setDarkMode(dark => !dark)} aria-label="Toggle theme" title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+            {darkMode ? '☀' : '☾'}
+          </button>
+        </div>
         <div className="sidebar-user">
           <div className="sidebar-avatar">{session.user.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</div>
           <div className="sidebar-user-details"><div className="sidebar-user-name">{session.user.name}</div><div className="sidebar-user-role">Investigator</div></div>
           <button className="logout-btn" type="button" onClick={logout}>Sign out</button>
         </div>
       </aside>
+      <NotificationPanel open={notifOpen} onClose={() => setNotifOpen(false)} cases={recentCases}
+        onSelect={claimId => navigate(`/claims/${claimId}`)} />
       <main className="main">
         <Routes>
           <Route path="/" element={<Navigate to="/overview" replace />} />
