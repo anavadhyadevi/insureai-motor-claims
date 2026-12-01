@@ -234,3 +234,4 @@ backend/private_uploads/
 backend/insureai.db
 logs/
 test_docs/
+backend/insureai.backup_*.db

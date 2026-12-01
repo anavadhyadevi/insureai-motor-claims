@@ -87,6 +87,19 @@ function ApprovalBreakdown({ breakdown, approvedAmount }) {
   </div>;
 }
 
+function ExpectedBreakdown({ breakdown, amount, comparisons = {} }) {
+  if (!breakdown) return <p className="text-muted">Expected amount unavailable until an investigator saves a calculation.</p>;
+  if (!breakdown.available) return <p className="text-muted">Expected amount unavailable: {breakdown.reason}</p>;
+  return <div className="approval-breakdown">
+    <h4>Expected amount breakdown</h4>
+    {breakdown.illustrative && <p className="text-muted">Illustrative only—depreciation rates are unverified.</p>}
+    {breakdown.lines.map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (unverified placeholder)' : ''}</span><span className="detail-value">{formatAmount(line.net_amount)}</span></div>)}
+    <div className="detail-row"><span className="detail-label">Labour (no depreciation)</span><span className="detail-value">{formatAmount(breakdown.labour)}</span></div>
+    <div className="detail-row approval-total"><strong>Expected amount</strong><strong>{formatAmount(amount || breakdown.expected_amount)}</strong></div>
+    {comparisons.claimed && <p>{comparisons.claimed}</p>}{comparisons.approved && <p>{comparisons.approved}</p>}
+  </div>;
+}
+
 function DetailCard({ title, children }) {
   return <section className="card detail-section"><div className="card-header"><h3>{title}</h3></div><div className="card-body">{children}</div></section>;
 }
@@ -107,6 +120,7 @@ export default function ClaimDetail({ token }) {
   const [sourceAmount, setSourceAmount] = useState('');
   const [adjustmentAmount, setAdjustmentAmount] = useState('0.00');
   const [approvedAmount, setApprovedAmount] = useState('');
+  const [partAmounts, setPartAmounts] = useState({ metal_amount: '', rubber_plastic_amount: '', glass_amount: '', labour_amount: '' });
 
   const loadClaim = useCallback(async () => {
     setLoading(true);
@@ -219,6 +233,18 @@ export default function ClaimDetail({ token }) {
     }
   }
 
+  async function saveExpectedAmount() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest(`/api/review/${id}/expected-amount`, token, {
+        method: 'POST', body: JSON.stringify({ source_document_id: Number(sourceDocumentId), ...partAmounts }),
+      });
+      setNotice(result.expected_breakdown?.available ? 'Expected amount snapshot saved.' : result.expected_breakdown?.reason || 'Expected amount unavailable.');
+      await loadClaim();
+    } catch (requestError) { setError(requestError.message || 'Unable to save expected amount.'); }
+    finally { setBusy(false); }
+  }
+
   if (loading) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="card loading-state">Loading claim…</div></div>;
   if (!claim) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="alert alert-error">{error || 'Claim not found.'}</div></div>;
 
@@ -321,6 +347,7 @@ export default function ClaimDetail({ token }) {
             {claim.status === 'Approved' && <ApprovalBreakdown
               breakdown={explanation?.decision?.approval_breakdown || review?.approval_breakdown}
               approvedAmount={explanation?.decision?.approved_amount || review?.approved_amount} />}
+            <ExpectedBreakdown breakdown={explanation?.decision?.expected_breakdown} amount={explanation?.decision?.expected_amount} comparisons={explanation?.decision?.expected_comparisons} />
           </DetailCard>}
           <DetailCard title="AI recommendation">
             {recommendation ? <>
@@ -361,6 +388,15 @@ export default function ClaimDetail({ token }) {
           </DetailCard>
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
+            <div className="approval-inputs">
+              <h4>Expected amount (informational)</h4>
+              <p className="text-muted">Vehicle year: {policy?.vehicle_registration_year || 'Missing'} · Schedule: {policy?.depreciation_schedule_key || 'Missing'}</p>
+              {Object.entries(partAmounts).map(([key, value]) => <label className="reason-label" key={key}>{key.replaceAll('_amount', '').replaceAll('_', ' ')} amount
+                <input inputMode="decimal" value={value} onChange={event => setPartAmounts(current => ({ ...current, [key]: event.target.value }))} placeholder="0.00" />
+              </label>)}
+              <button className="btn btn-outline" disabled={busy || !sourceDocumentId} onClick={saveExpectedAmount}>Save expected amount snapshot</button>
+              <ExpectedBreakdown breakdown={explanation?.expected_breakdown} amount={explanation?.expected_amount} comparisons={explanation?.expected_comparisons} />
+            </div>
             <div className="approval-inputs">
               <label className="reason-label">Amount source
                 <select value={sourceDocumentId} onChange={event => {

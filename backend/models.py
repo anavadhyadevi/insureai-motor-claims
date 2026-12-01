@@ -64,6 +64,11 @@ class Policy(Base):
     vehicle_number: Mapped[str] = mapped_column(String(40))
     sum_insured: Mapped[float] = mapped_column(Float)
     deductible: Mapped[float] = mapped_column(Float, default=0)
+    vehicle_registration_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    zero_depreciation: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    voluntary_deductible: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    voluntary_deductible_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    depreciation_schedule_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
     valid_from: Mapped[date] = mapped_column(Date)
     valid_to: Mapped[date] = mapped_column(Date)
     user: Mapped[User] = relationship(back_populates="policies")
@@ -82,6 +87,8 @@ class Claim(Base):
     claimed_amount: Mapped[float] = mapped_column(Float, default=0)
     approved_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     approval_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    expected_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    expected_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="Submitted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
@@ -102,6 +109,19 @@ class ClaimDocument(Base):
     extracted_fields: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     claim: Mapped[Claim] = relationship(back_populates="documents")
+
+
+class DepreciationRate(Base):
+    __tablename__ = "depreciation_rates"
+    rate_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    schedule_key: Mapped[str] = mapped_column(String(120), index=True)
+    part_category: Mapped[str] = mapped_column(String(30))
+    min_age: Mapped[int] = mapped_column(Integer)
+    max_age: Mapped[int] = mapped_column(Integer)
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
+    source_note: Mapped[str] = mapped_column(Text)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    effective_date: Mapped[date] = mapped_column(Date)
 
 
 class DamageFinding(Base):

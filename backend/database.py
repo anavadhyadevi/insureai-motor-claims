@@ -53,3 +53,41 @@ def ensure_claim_approval_columns(database_engine=engine):
             connection.execute(text("ALTER TABLE claims ADD COLUMN approved_amount NUMERIC(12, 2)"))
         if "approval_breakdown" not in columns:
             connection.execute(text("ALTER TABLE claims ADD COLUMN approval_breakdown JSON"))
+
+
+def ensure_expected_amount_schema(database_engine=engine):
+    """Add the optional expected amount snapshot and one sourced rate configuration table."""
+    from datetime import date
+    with database_engine.begin() as connection:
+        for table, additions in {
+            "policies": {
+                "vehicle_registration_year": "INTEGER",
+                "zero_depreciation": "BOOLEAN",
+                "voluntary_deductible": "BOOLEAN",
+                "voluntary_deductible_amount": "NUMERIC(12, 2)",
+                "depreciation_schedule_key": "VARCHAR(120)",
+            },
+            "claims": {"expected_amount": "NUMERIC(12, 2)", "expected_breakdown": "JSON"},
+        }.items():
+            columns = {column["name"] for column in inspect(connection).get_columns(table)}
+            for name, sql_type in additions.items():
+                if name not in columns:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
+        connection.execute(text("""CREATE TABLE IF NOT EXISTS depreciation_rates (
+            rate_id INTEGER PRIMARY KEY, schedule_key VARCHAR(120) NOT NULL,
+            part_category VARCHAR(30) NOT NULL, min_age INTEGER NOT NULL, max_age INTEGER NOT NULL,
+            rate NUMERIC(6, 4), source_note TEXT NOT NULL, verified BOOLEAN NOT NULL DEFAULT 0,
+            effective_date DATE NOT NULL, UNIQUE(schedule_key, part_category, min_age, max_age))"""))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_depreciation_rates_schedule_key ON depreciation_rates(schedule_key)"))
+        # These illustrative values are explicitly unverified and never affect approval decisions.
+        note = "Unverified placeholder rate (15%); not taken from policy wording. Verify before use."
+        for part in ("metal", "rubber_plastic", "glass"):
+            connection.execute(text("""INSERT INTO depreciation_rates
+                (schedule_key, part_category, min_age, max_age, rate, source_note, verified, effective_date)
+                SELECT 'unverified-default', :part, 0, 100, 0.1500, :note, 0, :effective
+                WHERE NOT EXISTS (SELECT 1 FROM depreciation_rates WHERE schedule_key='unverified-default'
+                AND part_category=:part AND min_age=0 AND max_age=100)"""),
+                {"part": part, "note": note, "effective": date.today().isoformat()})
+        connection.execute(text("""UPDATE depreciation_rates
+            SET rate=0.1500, source_note=:note
+            WHERE schedule_key='unverified-default' AND verified=0 AND rate IS NULL"""), {"note": note})

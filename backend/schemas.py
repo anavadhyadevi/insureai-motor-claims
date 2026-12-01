@@ -85,6 +85,7 @@ class UserDocumentOut(BaseModel):
 
 
 class PolicyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     insurer: str
     policy_number: str
     vehicle_number: str
@@ -92,6 +93,28 @@ class PolicyCreate(BaseModel):
     deductible: float = Field(default=0, ge=0)
     valid_from: date
     valid_to: date
+    vehicle_registration_year: int | None = Field(default=None, ge=1950, le=2100)
+    zero_depreciation: bool | None = None
+    voluntary_deductible: bool | None = None
+    voluntary_deductible_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    depreciation_schedule_key: str | None = Field(default=None, max_length=120)
+
+    @model_validator(mode="after")
+    def voluntary_amount_required(self):
+        if self.voluntary_deductible is True and self.voluntary_deductible_amount is None:
+            raise ValueError("voluntary_deductible_amount is required when voluntary_deductible is true")
+        if self.voluntary_deductible is False and self.voluntary_deductible_amount not in (None, Decimal("0")):
+            raise ValueError("voluntary_deductible_amount must be zero when voluntary_deductible is false")
+        return self
+
+
+class ExpectedAmountInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_document_id: int = Field(gt=0)
+    metal_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    rubber_plastic_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    glass_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    labour_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
 
 
 class PolicyOut(PolicyCreate):
