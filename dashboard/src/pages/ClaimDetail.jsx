@@ -63,7 +63,6 @@ function calculatePreview(source, deductible, sumInsured, adjustment) {
     approved: adjusted < 0n ? 0n : adjusted > sumInsured ? sumInsured : adjusted,
   };
 }
-
 function formatDocument(type) {
   return DOCUMENT_LABELS[type] || type.replaceAll('_', ' ');
 }
@@ -337,6 +336,28 @@ export default function ClaimDetail({ token }) {
               <div className="fraud-risk">{review.risk_level || 'Risk level unavailable'}</div>
               {review.fraud_status === 'not run' && <p className="text-muted">The fraud assessment did not run.</p>}
             </> : <p className="text-muted">No reviewer fraud assessment is available for this claim.</p>}
+          </DetailCard>
+
+          <DetailCard title="Explainability (XAI)">
+            {explanation?.counterfactuals?.length > 0 ? (
+              <div className="xai-section">
+                <p className="xai-subtitle">What would change the outcome?</p>
+                {explanation.counterfactuals.map((cf, i) => (
+                  <div className="xai-item" key={i}>
+                    <span className="xai-factor">{cf.factor?.replaceAll('_', ' ') || `Factor ${i + 1}`}</span>
+                    <span className="xai-change">{cf.original} → {cf.changed}</span>
+                    <span className={`xai-impact ${cf.flips_decision ? 'xai-flips' : ''}`}>{cf.flips_decision ? 'Would flip decision' : 'No impact on decision'}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="xai-section">
+                {recommendation?.evidence?.length > 0 ? <>
+                  <p className="xai-subtitle">Key factors in this decision</p>
+                  <ul className="evidence-list">{recommendation.evidence.map((item, i) => <li key={i}>{item.reason || JSON.stringify(item)}</li>)}</ul>
+                </> : <p className="text-muted">Counterfactual explanations will appear here once the XAI module is connected.</p>}
+              </div>
+            )}
           </DetailCard>
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">

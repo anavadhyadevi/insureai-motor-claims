@@ -17,6 +17,59 @@ const manufacturers = [
 
 const fuelTypes = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
 
+function InputField({ icon, label, value, onChangeText, placeholder, keyboardType, colors }) {
+  return (
+    <View style={styles.inputGroup}>
+      <Text style={[styles.inputLabel, { color: colors.text }]}>{label}</Text>
+      <View style={[styles.inputContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Ionicons name={icon} size={20} color={colors.textLight} style={styles.inputIcon} />
+        <TextInput
+          style={[styles.input, { color: colors.text }]}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textLight}
+          value={value}
+          onChangeText={onChangeText}
+          keyboardType={keyboardType || 'default'}
+          autoCapitalize="characters"
+        />
+      </View>
+    </View>
+  );
+}
+
+function PickerField({ icon, label, value, placeholder, options, show, setShow, onSelect, colors }) {
+  return (
+    <View style={styles.inputGroup}>
+      <Text style={[styles.inputLabel, { color: colors.text }]}>{label}</Text>
+      <TouchableOpacity style={[styles.inputContainer, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setShow(!show)}>
+        <Ionicons name={icon} size={20} color={colors.textLight} style={styles.inputIcon} />
+        <Text style={[styles.input, { color: value ? colors.text : colors.textLight }]}>
+          {value || placeholder}
+        </Text>
+        <Ionicons name={show ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textLight} />
+      </TouchableOpacity>
+      {show && (
+        <View style={[styles.dropdown, Shadow.md, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled>
+            {options.map((opt, i) => (
+              <TouchableOpacity
+                key={i}
+                style={[styles.dropdownItem, i < options.length - 1 && [styles.dropdownBorder, { borderBottomColor: colors.border }]]}
+                onPress={() => { onSelect(opt); setShow(false); }}
+              >
+                <Text style={[styles.dropdownText, { color: colors.text }, opt === value && { color: Colors.secondary, fontFamily: Fonts.semibold }]}>
+                  {opt}
+                </Text>
+                {opt === value && <Ionicons name="checkmark" size={18} color={Colors.secondary} />}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function RegisterVehicleScreen({ navigation, route }) {
   const { isDark, colors } = useTheme();
   const { addVehicle } = useAuth();
@@ -47,55 +100,6 @@ export default function RegisterVehicleScreen({ navigation, route }) {
     });
     navigation.replace('ChoosePolicy', { vehicleId, fromOnboarding: isFromOnboarding });
   };
-
-  const InputField = ({ icon, label, value, onChangeText, placeholder, keyboardType }) => (
-    <View style={styles.inputGroup}>
-      <Text style={[styles.inputLabel, { color: colors.text }]}>{label}</Text>
-      <View style={[styles.inputContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Ionicons name={icon} size={20} color={colors.textLight} style={styles.inputIcon} />
-        <TextInput
-          style={[styles.input, { color: colors.text }]}
-          placeholder={placeholder}
-          placeholderTextColor={colors.textLight}
-          value={value}
-          onChangeText={onChangeText}
-          keyboardType={keyboardType || 'default'}
-          autoCapitalize="characters"
-        />
-      </View>
-    </View>
-  );
-
-  const PickerField = ({ icon, label, value, placeholder, options, show, setShow, onSelect }) => (
-    <View style={styles.inputGroup}>
-      <Text style={[styles.inputLabel, { color: colors.text }]}>{label}</Text>
-      <TouchableOpacity style={[styles.inputContainer, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setShow(!show)}>
-        <Ionicons name={icon} size={20} color={colors.textLight} style={styles.inputIcon} />
-        <Text style={[styles.input, { color: value ? colors.text : colors.textLight }]}>
-          {value || placeholder}
-        </Text>
-        <Ionicons name={show ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textLight} />
-      </TouchableOpacity>
-      {show && (
-        <View style={[styles.dropdown, Shadow.md, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <ScrollView style={{ maxHeight: 200 }} nestedScrollEnabled>
-            {options.map((opt, i) => (
-              <TouchableOpacity
-                key={i}
-                style={[styles.dropdownItem, i < options.length - 1 && [styles.dropdownBorder, { borderBottomColor: colors.border }]]}
-                onPress={() => { onSelect(opt); setShow(false); }}
-              >
-                <Text style={[styles.dropdownText, { color: colors.text }, opt === value && { color: Colors.secondary, fontFamily: Fonts.semibold }]}>
-                  {opt}
-                </Text>
-                {opt === value && <Ionicons name="checkmark" size={18} color={Colors.secondary} />}
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      )}
-    </View>
-  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -132,6 +136,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
             show={showMfr}
             setShow={setShowMfr}
             onSelect={setManufacturer}
+            colors={colors}
           />
 
           <InputField
@@ -140,6 +145,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
             value={model}
             onChangeText={setModel}
             placeholder="e.g. Swift VXi, Creta SX(O)"
+            colors={colors}
           />
 
           <View style={styles.row}>
@@ -151,6 +157,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
                 onChangeText={(v) => setYear(v.replace(/[^0-9]/g, '').slice(0, 4))}
                 placeholder="2024"
                 keyboardType="number-pad"
+                colors={colors}
               />
             </View>
             <View style={{ width: Spacing.md }} />
@@ -161,6 +168,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
                 value={color}
                 onChangeText={setColor}
                 placeholder="e.g. White"
+                colors={colors}
               />
             </View>
           </View>
@@ -171,6 +179,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
             value={regNumber}
             onChangeText={setRegNumber}
             placeholder="KA-01-AB-1234"
+            colors={colors}
           />
 
           <PickerField
@@ -182,6 +191,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
             show={showFuel}
             setShow={setShowFuel}
             onSelect={setFuelType}
+            colors={colors}
           />
 
           <InputField
@@ -190,6 +200,7 @@ export default function RegisterVehicleScreen({ navigation, route }) {
             value={nickname}
             onChangeText={setNickname}
             placeholder="e.g. My Swift, Family Car"
+            colors={colors}
           />
 
           <TouchableOpacity

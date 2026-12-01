@@ -11,6 +11,27 @@ import { useTheme } from '../data/themeStore';
 import { useAuth } from '../data/authStore';
 import { useI18n } from '../data/i18n';
 
+function Field({ icon, label, value, onChangeText, editable, keyboardType, editing, colors }) {
+  return (
+    <View style={styles.fieldGroup}>
+      <Text style={[styles.fieldLabel, { color: colors.textLight }]}>{label}</Text>
+      <View style={[styles.fieldContainer, editing && editable && [styles.fieldEditable, { backgroundColor: colors.background, borderColor: colors.border }]]}>
+        <Ionicons name={icon} size={18} color={colors.textLight} style={{ marginRight: Spacing.sm }} />
+        {editing && editable ? (
+          <TextInput
+            style={[styles.fieldInput, { color: colors.text }]}
+            value={value}
+            onChangeText={onChangeText}
+            keyboardType={keyboardType || 'default'}
+          />
+        ) : (
+          <Text style={[styles.fieldValue, { color: colors.text }]}>{value || 'Not set'}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 export default function PersonalDetailsScreen({ navigation }) {
   const { isDark, colors } = useTheme();
   const { user, updateProfile } = useAuth();
@@ -41,25 +62,6 @@ export default function PersonalDetailsScreen({ navigation }) {
       setSaving(false);
     }
   };
-
-  const Field = ({ icon, label, value, onChangeText, editable, keyboardType }) => (
-    <View style={styles.fieldGroup}>
-      <Text style={[styles.fieldLabel, { color: colors.textLight }]}>{label}</Text>
-      <View style={[styles.fieldContainer, editing && editable && [styles.fieldEditable, { backgroundColor: colors.background, borderColor: colors.border }]]}>
-        <Ionicons name={icon} size={18} color={colors.textLight} style={{ marginRight: Spacing.sm }} />
-        {editing && editable ? (
-          <TextInput
-            style={[styles.fieldInput, { color: colors.text }]}
-            value={value}
-            onChangeText={onChangeText}
-            keyboardType={keyboardType || 'default'}
-          />
-        ) : (
-          <Text style={[styles.fieldValue, { color: colors.text }]}>{value || 'Not set'}</Text>
-        )}
-      </View>
-    </View>
-  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -92,9 +94,9 @@ export default function PersonalDetailsScreen({ navigation }) {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t('basicInfo')}</Text>
           <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Field icon="person-outline" label="Full Name" value={name} onChangeText={setName} editable />
-            <Field icon="mail-outline" label="Email" value={email} onChangeText={setEmail} editable keyboardType="email-address" />
-            <Field icon="call-outline" label="Phone" value={phone} onChangeText={setPhone} editable keyboardType="phone-pad" />
+            <Field icon="person-outline" label="Full Name" value={name} onChangeText={setName} editable editing={editing} colors={colors} />
+            <Field icon="mail-outline" label="Email" value={email} onChangeText={setEmail} editable editing={editing} colors={colors} keyboardType="email-address" />
+            <Field icon="call-outline" label="Phone" value={phone} onChangeText={setPhone} editable editing={editing} colors={colors} keyboardType="phone-pad" />
           </View>
 
           <View style={{ height: 40 }} />
