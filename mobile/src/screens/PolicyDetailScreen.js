@@ -1,11 +1,11 @@
 import React from 'react';
 import {
-  Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
+  Alert, View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { policyTypes } from '../data/mockData';
 import { useAuth } from '../data/authStore';
@@ -54,7 +54,7 @@ export default function PolicyDetailScreen({ route, navigation }) {
             </View>
           ))}
 
-          <TouchableOpacity style={styles.ctaBtn} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.ctaBtn} activeOpacity={0.85} onPress={() => navigation.navigate('PolicyAdvisor')}>
             <Text style={styles.ctaBtnText}>{t('getQuote')}</Text>
           </TouchableOpacity>
           <View style={{ height: 40 }} />
@@ -99,7 +99,11 @@ export default function PolicyDetailScreen({ route, navigation }) {
                 <Ionicons name="arrow-back" size={22} color={Colors.white} />
               </TouchableOpacity>
               <Text style={[styles.navTitle, { color: Colors.white }]}>{t('policyDetails')}</Text>
-              <TouchableOpacity style={[styles.backBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+              <TouchableOpacity style={[styles.backBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]} onPress={() => {
+                Share.share({
+                  message: `My ${policy.insurer} ${policy.type || ''} Policy\nPolicy #: ${policy.policyNumber}\nVehicle: ${vehicleNumber || 'N/A'}\nStatus: ${policy.status === 'active' ? 'Active' : 'Expired'}${endDate ? `\nValid till: ${endDate}` : ''}`,
+                });
+              }}>
                 <Ionicons name="share-outline" size={20} color={Colors.white} />
               </TouchableOpacity>
             </View>
@@ -109,7 +113,7 @@ export default function PolicyDetailScreen({ route, navigation }) {
               <Text style={styles.detailPolicyNum}>{policy.policyNumber}</Text>
               <View style={[styles.statusBadge, { backgroundColor: policy.status === 'active' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)', alignSelf: 'flex-start', marginTop: Spacing.sm }]}>
                 <View style={[styles.statusDot, { backgroundColor: policy.status === 'active' ? Colors.success : Colors.error }]} />
-                <Text style={{ color: policy.status === 'active' ? Colors.success : Colors.error, fontSize: FontSize.xs, fontFamily: Fonts.semibold }}>{policy.status === 'active' ? 'Active' : 'Expired'}</Text>
+                <Text style={{ color: policy.status === 'active' ? Colors.success : Colors.error, fontSize: FontSize.xs, fontWeight: '600' }}>{policy.status === 'active' ? 'Active' : 'Expired'}</Text>
               </View>
             </View>
           </SafeAreaView>
@@ -182,11 +186,15 @@ export default function PolicyDetailScreen({ route, navigation }) {
 
           {/* Actions */}
           <View style={styles.actionsRow}>
-            <TouchableOpacity style={[styles.actionBtn, styles.actionOutline]} activeOpacity={0.85} onPress={() => Alert.alert('Coming soon')}>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionOutline]} activeOpacity={0.85} onPress={() => {
+              Share.share({
+                message: `InsureAI Policy Document\n\nInsurer: ${policy.insurer}\nPolicy #: ${policy.policyNumber}\nType: ${policy.type || 'N/A'}\nVehicle: ${vehicleNumber || 'N/A'}${hasIdv ? `\nIDV: ₹${Number(policy.idv).toLocaleString('en-IN')}` : ''}${hasPremium ? `\nPremium: ₹${Number(policy.premium).toLocaleString('en-IN')}` : ''}${hasNcb ? `\nNCB: ${policy.ncb}%` : ''}${startDate ? `\nStart: ${startDate}` : ''}${endDate ? `\nExpiry: ${endDate}` : ''}\nStatus: ${policy.status === 'active' ? 'Active' : 'Expired'}`,
+              });
+            }}>
               <Ionicons name="download-outline" size={20} color={Colors.primary} />
               <Text style={styles.actionOutlineText}>{t('downloadPolicy')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.actionBtn, styles.actionFilled]} activeOpacity={0.85} onPress={() => Alert.alert('Coming soon')}>
+            <TouchableOpacity style={[styles.actionBtn, styles.actionFilled]} activeOpacity={0.85} onPress={() => navigation.navigate('ChoosePolicy', { vehicleId: policy.vehicleId })}>
               <Ionicons name="refresh-outline" size={20} color={Colors.white} />
               <Text style={styles.actionFilledText}>{t('renewPolicy')}</Text>
             </TouchableOpacity>
@@ -203,47 +211,47 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm },
   backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  navTitle: { fontSize: FontSize.md, fontFamily: Fonts.semibold, color: Colors.text },
+  navTitle: { fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
   scrollContent: { paddingHorizontal: Spacing.base },
   detailHeader: { paddingBottom: Spacing.xxl },
   detailHeroContent: { paddingHorizontal: Spacing.base, paddingTop: Spacing.md },
-  detailInsurer: { color: Colors.white, fontSize: FontSize.xl, fontFamily: Fonts.bold },
+  detailInsurer: { color: Colors.white, fontSize: FontSize.xl, fontWeight: '700' },
   detailPolicyNum: { color: 'rgba(255,255,255,0.7)', fontSize: FontSize.sm, marginTop: 4 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full, gap: 5 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   detailBody: { marginTop: -Spacing.md, paddingHorizontal: Spacing.base },
   infoCard: { backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.borderLight },
   infoCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: Spacing.sm },
-  infoCardTitle: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.textSecondary },
-  infoCardValue: { fontSize: FontSize.md, fontFamily: Fonts.semibold, color: Colors.text },
+  infoCardTitle: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary },
+  infoCardValue: { fontSize: FontSize.md, fontWeight: '600', color: Colors.text },
   keyInfoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.md },
   keyInfoItem: { width: '48%', backgroundColor: Colors.white, borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight },
-  keyInfoValue: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.xs },
+  keyInfoValue: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginTop: Spacing.xs },
   keyInfoLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
   dateRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dateLabel: { fontSize: FontSize.xs, color: Colors.textLight },
-  dateValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text, marginTop: 2 },
-  sectionLabel: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.sm, marginTop: Spacing.md },
+  dateValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text, marginTop: 2 },
+  sectionLabel: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.sm, marginTop: Spacing.md },
   coverageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: Spacing.sm },
   coverageBorder: { borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
   coverageLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  coverageName: { fontSize: FontSize.sm, color: Colors.text, fontFamily: Fonts.medium },
+  coverageName: { fontSize: FontSize.sm, color: Colors.text, fontWeight: '500' },
   coverageLimit: { fontSize: FontSize.sm, color: Colors.textSecondary },
   addOnsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: Spacing.xl },
   addOnChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.secondary + '12', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.full },
-  addOnChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontFamily: Fonts.medium },
+  addOnChipText: { fontSize: FontSize.sm, color: Colors.secondaryDark, fontWeight: '500' },
   actionsRow: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.md, borderRadius: Radius.md, gap: 8 },
   actionOutline: { borderWidth: 1.5, borderColor: Colors.primary },
   actionFilled: { backgroundColor: Colors.secondary },
-  actionOutlineText: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.primary },
-  actionFilledText: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.white },
+  actionOutlineText: { fontSize: FontSize.base, fontWeight: '600', color: Colors.primary },
+  actionFilledText: { fontSize: FontSize.base, fontWeight: '600', color: Colors.white },
   typeHero: { alignItems: 'center', paddingVertical: Spacing.xxl, borderRadius: Radius.xl, marginBottom: Spacing.lg },
-  typeHeroTitle: { fontSize: FontSize.xl, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.md },
+  typeHeroTitle: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text, marginTop: Spacing.md },
   typeHeroSub: { fontSize: FontSize.base, color: Colors.textSecondary, marginTop: 4 },
   typeDesc: { fontSize: FontSize.base, color: Colors.textSecondary, lineHeight: 24, marginBottom: Spacing.xl },
   featureRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: Spacing.sm },
   featureText: { fontSize: FontSize.base, color: Colors.text, flex: 1, lineHeight: 22 },
   ctaBtn: { backgroundColor: Colors.secondary, paddingVertical: Spacing.md, borderRadius: Radius.md, alignItems: 'center', marginTop: Spacing.xxl },
-  ctaBtnText: { color: Colors.white, fontSize: FontSize.md, fontFamily: Fonts.semibold },
+  ctaBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '600' },
 });
