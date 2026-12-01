@@ -7,8 +7,22 @@ function formatDate(value) {
 }
 
 function formatAmount(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
+  const cents = parseCents(value);
+  return cents === null || cents <= 0n ? 'Not provided' : formatCents(cents);
+}
+
+function parseCents(value) {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const cents = BigInt(match[2]) * 100n + BigInt((match[3] || '').padEnd(2, '0'));
+  return match[1] ? -cents : cents;
+}
+
+function formatCents(cents) {
+  const rupees = (cents / 100n).toString();
+  const lastThree = rupees.slice(-3);
+  const leading = rupees.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `₹${leading ? `${leading},` : ''}${lastThree}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
 
 export default function Claims({ token }) {
@@ -52,7 +66,7 @@ export default function Claims({ token }) {
                   <td className="claim-id">#{claim.claim_id}</td>
                   <td>{claim.vehicle_number || '—'}</td>
                   <td>{formatDate(claim.incident_date)}</td>
-                  <td>{formatAmount(claim.claimed_amount)}{Number(claim.claimed_amount) > Number(claim.sum_insured) && <small className="text-muted">Exceeds sum insured</small>}</td>
+                  <td>{formatAmount(claim.claimed_amount)}{parseCents(claim.claimed_amount) !== null && parseCents(claim.sum_insured) !== null && parseCents(claim.claimed_amount) > parseCents(claim.sum_insured) && <small className="text-muted">Exceeds sum insured</small>}</td>
                   <td>{claim.risk_level || (claim.fraud_status === 'not run' ? 'Unavailable' : 'Not checked')}</td>
                   <td><span className="status-pill">{claim.status}</span></td>
                 </tr>

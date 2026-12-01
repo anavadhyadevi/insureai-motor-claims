@@ -10,8 +10,22 @@ function formatDate(value) {
 }
 
 function formatAmount(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
+  const cents = parseCents(value);
+  return cents === null || cents <= 0n ? 'Not provided' : formatCents(cents);
+}
+
+function parseCents(value) {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const cents = BigInt(match[2]) * 100n + BigInt((match[3] || '').padEnd(2, '0'));
+  return match[1] ? -cents : cents;
+}
+
+function formatCents(cents) {
+  const rupees = (cents / 100n).toString();
+  const lastThree = rupees.slice(-3);
+  const leading = rupees.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `₹${leading ? `${leading},` : ''}${lastThree}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
 
 export default function Overview({ token }) {
@@ -76,7 +90,8 @@ export default function Overview({ token }) {
               <span className={`queue-priority ${item.priority ? 'recent-priority' : 'recent-standard'}`} />
               <span className="queue-info">
                 <span className="queue-title">Claim #{item.claim_id}<span className={`status-pill ${item.status === 'Approved' ? 'status-approved' : item.status === 'Rejected' ? 'status-rejected' : ''}`}>{item.status}</span>{item.priority && <span className="priority-badge priority-high">Priority</span>}</span>
-                <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · {formatAmount(item.claimed_amount)}{Number(item.claimed_amount) > Number(item.sum_insured) ? ' · Exceeds sum insured' : ''}</span>
+                <span className="queue-meta">{item.vehicle_number || 'Vehicle unavailable'} · Incident {formatDate(item.incident_date)} · Claimed {formatAmount(item.claimed_amount)}{parseCents(item.claimed_amount) !== null && parseCents(item.sum_insured) !== null && parseCents(item.claimed_amount) > parseCents(item.sum_insured) ? ' · Exceeds sum insured' : ''}</span>
+                {item.status === 'Approved' && <span className="queue-meta">Approved amount: {item.approved_amount ? formatAmount(item.approved_amount) : 'Breakdown unavailable for this decision'}</span>}
               </span>
             </button>)}
           </div> : <div className="empty-state"><p>No cases are available yet.</p></div>}

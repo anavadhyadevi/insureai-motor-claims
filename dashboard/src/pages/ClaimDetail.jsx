@@ -15,12 +15,77 @@ function display(value) {
 }
 
 function formatAmount(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
+  const cents = parseCents(value);
+  return cents !== null && cents > 0n ? formatCents(cents) : 'Not provided';
+}
+
+function parseCents(value) {
+  const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const cents = BigInt(match[2]) * 100n + BigInt((match[3] || '').padEnd(2, '0'));
+  return match[1] ? -cents : cents;
+}
+
+function formatCents(cents) {
+  const negative = cents < 0n;
+  const absolute = negative ? -cents : cents;
+  const rupees = (absolute / 100n).toString();
+  const lastThree = rupees.slice(-3);
+  const leading = rupees.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `₹${negative ? '-' : ''}${leading ? `${leading},` : ''}${lastThree}.${(absolute % 100n).toString().padStart(2, '0')}`;
+}
+
+function extractedAmount(document) {
+  const extracted = document?.extracted_fields || {};
+  const fields = extracted.fields || extracted;
+  for (const name of ['amount', 'invoice_amount', 'estimate_amount', 'total_amount', 'total', 'repair_cost', 'total_cost']) {
+    let value = fields[name];
+    if (value && typeof value === 'object') value = value.amount ?? value.value;
+    if (value == null || typeof value === 'boolean') continue;
+    const normalized = String(value).replace(/[₹,\s]/g, '');
+    if (parseCents(normalized) !== null && parseCents(normalized) > 0n) return normalized;
+  }
+  return '';
+}
+
+function availableAmountSources(documents = []) {
+  return documents.filter(document => ['invoice', 'repair_estimate'].includes(document.doc_type));
+}
+
+function calculatePreview(source, deductible, sumInsured, adjustment) {
+  if ([source, deductible, sumInsured, adjustment].some(value => value === null)) return null;
+  const afterDeductible = source > deductible ? source - deductible : 0n;
+  const capped = afterDeductible < sumInsured ? afterDeductible : sumInsured;
+  const adjusted = capped + adjustment;
+  return {
+    afterDeductible,
+    capped,
+    approved: adjusted < 0n ? 0n : adjusted > sumInsured ? sumInsured : adjusted,
+  };
 }
 
 function formatDocument(type) {
   return DOCUMENT_LABELS[type] || type.replaceAll('_', ' ');
+}
+
+function breakdownAmount(value) {
+  const cents = parseCents(value);
+  return cents === null ? '—' : formatCents(cents);
+}
+
+function ApprovalBreakdown({ breakdown, approvedAmount }) {
+  if (!breakdown) return <p className="text-muted">Breakdown unavailable for this decision</p>;
+  const sourceLabel = formatDocument(breakdown.source_document_type || 'repair_estimate');
+  return <div className="approval-breakdown">
+    <h4>Approved amount breakdown</h4>
+    <div className="detail-row"><span className="detail-label">{sourceLabel}</span><span className="detail-value">{breakdownAmount(breakdown.source_amount)}</span></div>
+    <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {breakdownAmount(breakdown.deductible)}</span></div>
+    <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{breakdownAmount(breakdown.amount_after_deductible)}</span></div>
+    <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{breakdownAmount(breakdown.capped_amount)} (limit {breakdownAmount(breakdown.sum_insured)})</span></div>
+    <div className="detail-row"><span className="detail-label">Investigator adjustment</span><span className="detail-value">{breakdownAmount(breakdown.adjustment_amount)}</span></div>
+    {breakdown.adjustment_reason && <p className="text-muted">Adjustment reason: {breakdown.adjustment_reason}</p>}
+    <div className="detail-row approval-total"><strong>Approved amount</strong><strong>{breakdownAmount(approvedAmount || breakdown.approved_amount)}</strong></div>
+  </div>;
 }
 
 function DetailCard({ title, children }) {
@@ -39,6 +104,10 @@ export default function ClaimDetail({ token }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reason, setReason] = useState('');
+  const [sourceDocumentId, setSourceDocumentId] = useState('');
+  const [sourceAmount, setSourceAmount] = useState('');
+  const [adjustmentAmount, setAdjustmentAmount] = useState('0.00');
+  const [approvedAmount, setApprovedAmount] = useState('');
 
   const loadClaim = useCallback(async () => {
     setLoading(true);
@@ -63,6 +132,15 @@ export default function ClaimDetail({ token }) {
       setExplanation(explanationResult.value);
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
+      const amountSources = availableAmountSources(explanationResult.value.extracted_documents || []);
+      const preferredSource = amountSources.find(document => document.doc_type === 'invoice' && extractedAmount(document))
+        || amountSources.find(document => document.doc_type === 'repair_estimate' && extractedAmount(document))
+        || amountSources.find(document => document.doc_type === 'invoice')
+        || amountSources.find(document => document.doc_type === 'repair_estimate');
+      setSourceDocumentId(preferredSource ? String(preferredSource.document_id) : '');
+      setSourceAmount(preferredSource ? extractedAmount(preferredSource) : '');
+      setAdjustmentAmount('0.00');
+      setApprovedAmount('');
       if (reviewResult.status === 'rejected' && !(reviewResult.reason instanceof ApiError && reviewResult.reason.status === 404)) {
         setError(reviewResult.reason.message || 'Unable to load the reviewer recommendation.');
       }
@@ -78,18 +156,57 @@ export default function ClaimDetail({ token }) {
   async function decide(decision) {
     const route = review?.route || explanation?.recommendation?.route;
     const recommendedDecision = route === 'proceed' ? 'approve' : route === 'request_documents' ? 'request_documents' : null;
-    const requiresReason = decision === 'reject' || (recommendedDecision && decision !== recommendedDecision);
+    const selectedDocument = availableAmountSources(explanation?.extracted_documents || [])
+      .find(document => String(document.document_id) === sourceDocumentId);
+    const sourceCents = parseCents(sourceAmount);
+    const adjustmentCents = parseCents(adjustmentAmount);
+    const approvedCents = parseCents(approvedAmount);
+    const claimedCents = parseCents(review?.claimed_amount);
+    const deductibleCents = parseCents(review?.policy_money?.deductible);
+    const sumInsuredCents = parseCents(review?.policy_money?.sum_insured);
+    const preview = calculatePreview(sourceCents, deductibleCents, sumInsuredCents, adjustmentCents);
+    const calculatedCents = preview?.approved ?? null;
+    const amountReasonRequired = decision === 'approve'
+      && ((approvedCents !== null && claimedCents !== null && approvedCents !== claimedCents)
+        || (adjustmentCents !== null && adjustmentCents !== 0n));
+    const requiresReason = decision === 'reject' || amountReasonRequired
+      || (recommendedDecision && decision !== recommendedDecision);
+    if (decision === 'approve') {
+      if (!selectedDocument || sourceCents === null || sourceCents <= 0n) {
+        setError('Select an invoice or repair estimate and enter a valid reviewed amount.');
+        return;
+      }
+      if (approvedCents === null || approvedCents < 0n) {
+        setError('Enter the approved amount using up to two decimal places.');
+        return;
+      }
+      if (calculatedCents === null || approvedCents !== calculatedCents) {
+        setError(`Approved amount must match the breakdown${calculatedCents === null ? '.' : `: ${formatCents(calculatedCents)}.`}`);
+        return;
+      }
+    }
     if (requiresReason && !reason.trim()) {
       setError(decision === 'reject'
         ? 'Enter a written reason before rejecting this claim.'
-        : 'Enter a reason before choosing a decision that overrides the AI recommendation.');
+        : amountReasonRequired
+          ? 'Enter a written reason because the approved amount differs from the claim or includes an adjustment.'
+          : 'Enter a reason before choosing a decision that overrides the AI recommendation.');
       return;
     }
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const payload = { decision, ...(reason.trim() ? { reason: reason.trim() } : {}) };
+      const payload = {
+        decision,
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+        ...(decision === 'approve' ? {
+          approved_amount: approvedAmount,
+          source_document_id: Number.parseInt(sourceDocumentId, 10),
+          source_amount: sourceAmount,
+          adjustment_amount: adjustmentAmount,
+        } : {}),
+      };
       const result = await apiRequest(`/api/review/${id}/decision`, token, {
         method: 'POST', body: JSON.stringify(payload),
       });
@@ -112,6 +229,15 @@ export default function ClaimDetail({ token }) {
   const recommendation = review || explanation?.recommendation;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
   const isFinalDecision = claim.status === 'Approved' || claim.status === 'Rejected';
+  const amountSources = availableAmountSources(extractedDocuments);
+  const selectedAmountSource = amountSources.find(document => String(document.document_id) === sourceDocumentId);
+  const preview = calculatePreview(
+    parseCents(sourceAmount), parseCents(review?.policy_money?.deductible),
+    parseCents(review?.policy_money?.sum_insured), parseCents(adjustmentAmount),
+  );
+  const claimExceedsSumInsured = parseCents(review?.claimed_amount) !== null
+    && parseCents(review?.policy_money?.sum_insured) !== null
+    && parseCents(review.claimed_amount) > parseCents(review.policy_money.sum_insured);
 
   return (
     <div className="page">
@@ -127,7 +253,7 @@ export default function ClaimDetail({ token }) {
         <div className="review-column">
           <DetailCard title="Claim details">
             <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{policy?.vehicle_number || '—'}</span></div>
-            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">{formatAmount(claim.claimed_amount)}{Number(claim.claimed_amount) > Number(policy?.sum_insured) && <small className="text-muted"> · Exceeds sum insured</small>}</span></div>
+            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">{formatAmount(review?.claimed_amount ?? claim.claimed_amount)}{claimExceedsSumInsured && <small className="text-muted"> · Exceeds sum insured</small>}</span></div>
             <div className="detail-row"><span className="detail-label">Incident date</span><span className="detail-value">{display(claim.incident_date)}</span></div>
             <div className="claim-description">{claim.incident_description || 'No incident description provided.'}</div>
           </DetailCard>
@@ -193,6 +319,9 @@ export default function ClaimDetail({ token }) {
             <div className="detail-row"><span className="detail-label">Decided by</span><span className="detail-value">{explanation?.decision?.decided_by || 'Claims processing'}</span></div>
             <div className="detail-row"><span className="detail-label">Date and time</span><span className="detail-value">{display(explanation?.decision?.decided_at || claim.updated_at)}</span></div>
             <div className="decision-reason">{explanation?.decision?.reason?.trim() || 'No written reason provided'}</div>
+            {claim.status === 'Approved' && <ApprovalBreakdown
+              breakdown={explanation?.decision?.approval_breakdown || review?.approval_breakdown}
+              approvedAmount={explanation?.decision?.approved_amount || review?.approved_amount} />}
           </DetailCard>}
           <DetailCard title="AI recommendation">
             {recommendation ? <>
@@ -211,7 +340,38 @@ export default function ClaimDetail({ token }) {
           </DetailCard>
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
-            <label className="reason-label">Reason {reason.trim() ? '(provided)' : '(required for rejection; required when overriding the recommendation)'}
+            <div className="approval-inputs">
+              <label className="reason-label">Amount source
+                <select value={sourceDocumentId} onChange={event => {
+                  const selected = amountSources.find(document => String(document.document_id) === event.target.value);
+                  setSourceDocumentId(event.target.value);
+                  setSourceAmount(selected ? extractedAmount(selected) : '');
+                }}>
+                  <option value="">Select invoice or repair estimate</option>
+                  {amountSources.map(document => <option key={document.document_id} value={document.document_id}>
+                    {formatDocument(document.doc_type)}{document.original_filename ? ` — ${document.original_filename}` : ''}
+                  </option>)}
+                </select>
+              </label>
+              <label className="reason-label">Reviewed estimate or invoice amount
+                <input inputMode="decimal" value={sourceAmount} onChange={event => setSourceAmount(event.target.value)} placeholder="0.00" />
+              </label>
+              <label className="reason-label">Investigator adjustment
+                <input inputMode="decimal" value={adjustmentAmount} onChange={event => setAdjustmentAmount(event.target.value)} placeholder="0.00" />
+              </label>
+              {preview && <div className="approval-preview" aria-live="polite">
+                <div className="detail-row"><span className="detail-label">{formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')}</span><span className="detail-value">{formatAmount(sourceAmount)}</span></div>
+                <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {formatCents(parseCents(review.policy_money.deductible))}</span></div>
+                <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{formatCents(preview.afterDeductible)}</span></div>
+                <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
+                <div className="detail-row"><span className="detail-label">Investigator adjustment</span><span className="detail-value">{parseCents(adjustmentAmount) === null ? '—' : formatCents(parseCents(adjustmentAmount))}</span></div>
+                <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+              </div>}
+              <label className="reason-label">Approved amount (required)
+                <input inputMode="decimal" value={approvedAmount} onChange={event => setApprovedAmount(event.target.value)} placeholder="Enter the approved amount" />
+              </label>
+            </div>
+            <label className="reason-label">Reason {reason.trim() ? '(provided)' : '(required for rejection, amount difference, adjustment, or recommendation override)'}
               <textarea rows="4" value={reason} onChange={event => setReason(event.target.value)} placeholder="Write the reason for your decision…" />
             </label>
             <div className="decision-actions">

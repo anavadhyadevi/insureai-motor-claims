@@ -43,3 +43,13 @@ def ensure_session_tables(database_engine=engine):
     """Create the additive authentication session and event tables."""
     from backend.models import AuthEvent, UserSession
     Base.metadata.create_all(bind=database_engine, tables=[UserSession.__table__, AuthEvent.__table__])
+
+
+def ensure_claim_approval_columns(database_engine=engine):
+    """Idempotently add the two nullable approval snapshot columns."""
+    with database_engine.begin() as connection:
+        columns = {column["name"] for column in inspect(connection).get_columns("claims")}
+        if "approved_amount" not in columns:
+            connection.execute(text("ALTER TABLE claims ADD COLUMN approved_amount NUMERIC(12, 2)"))
+        if "approval_breakdown" not in columns:
+            connection.execute(text("ALTER TABLE claims ADD COLUMN approval_breakdown JSON"))

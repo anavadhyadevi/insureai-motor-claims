@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Literal
 import re
 
@@ -126,6 +127,13 @@ class ClaimOut(BaseModel):
 class DecisionInput(BaseModel):
     decision: Literal["approve", "reject", "request_documents"]
     reason: str | None = None
+    approved_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2,
+                                             allow_inf_nan=False)
+    source_document_id: int | None = Field(default=None, gt=0)
+    source_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2,
+                                           allow_inf_nan=False)
+    adjustment_amount: Decimal = Field(default=Decimal("0.00"), max_digits=12,
+                                       decimal_places=2, allow_inf_nan=False)
 
 
 class AskInput(BaseModel):

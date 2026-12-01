@@ -45,6 +45,18 @@ def claim(client, token, policy_id):
     return response.json()
 
 
+def add_amount_source(db_session, claim_id, amount="13000.00", doc_type="repair_estimate"):
+    document = ClaimDocument(
+        claim_id=claim_id, doc_type=doc_type, file_path=f"{doc_type}.pdf",
+        original_filename=f"{doc_type}.pdf", content_type="application/pdf",
+        extracted_fields={"fields": {"amount": amount}},
+    )
+    db_session.add(document)
+    db_session.commit()
+    db_session.refresh(document)
+    return document
+
+
 def test_auth_policy_claim_ownership(client):
     owner_token = register(client)
     other_token = register(client, "other@example.com")
@@ -201,11 +213,16 @@ def test_investigator_role_and_override_reason(client, db_session):
     assert recommendation.status_code == 200
     assert recommendation.json()["document_contents_verified"] is False
     assert recommendation.json()["document_contents_note"] == "Document contents not verified (extraction not connected)."
+    amount_document = add_amount_source(db_session, c["claim_id"])
     missing_reason = client.post(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token),
-                                 json={"decision": "approve"})
+                                 json={"decision": "approve", "approved_amount": "12000.00",
+                                       "source_document_id": amount_document.document_id,
+                                       "source_amount": "13000.00"})
     assert missing_reason.status_code == 422
     decision = client.post(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token),
-                           json={"decision": "approve", "reason": "Manual review accepted."})
+                           json={"decision": "approve", "reason": "Manual review accepted.",
+                                 "approved_amount": "12000.00", "source_document_id": amount_document.document_id,
+                                 "source_amount": "13000.00"})
     assert decision.status_code == 200 and decision.json()["overrides_ai"] is True
     assert decision.json()["document_contents_verified"] is False
     assert decision.json()["document_contents_note"] == "Document contents not verified (extraction not connected)."
@@ -229,10 +246,13 @@ def test_approved_and_rejected_decisions_are_final_and_refusals_are_audited(clie
     ):
         c = claim(client, token, p["policy_id"])
         claim_id = c["claim_id"]
+        amount_document = add_amount_source(db_session, claim_id)
         assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).status_code == 200
-        decided = client.post(f"/api/review/{claim_id}/decision", headers=headers(token), json={
-            "decision": initial_decision, "reason": "Initial investigator decision.",
-        })
+        initial_payload = {"decision": initial_decision, "reason": "Initial investigator decision."}
+        if initial_decision == "approve":
+            initial_payload.update({"approved_amount": "12000.00", "source_document_id": amount_document.document_id,
+                                    "source_amount": "13000.00"})
+        decided = client.post(f"/api/review/{claim_id}/decision", headers=headers(token), json=initial_payload)
         assert decided.status_code == 200
         refusal = client.post(f"/api/review/{claim_id}/decision", headers=headers(token), json={
             "decision": refused_decision, "reason": "This reason must not be logged.",
