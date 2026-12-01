@@ -14,11 +14,6 @@ function display(value) {
   return new Date(value).toLocaleString();
 }
 
-function formatAmount(value) {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0 ? `₹${amount.toLocaleString('en-IN')}` : 'Not provided';
-}
-
 function formatDocument(type) {
   return DOCUMENT_LABELS[type] || type.replaceAll('_', ' ');
 }
@@ -30,7 +25,6 @@ function DetailCard({ title, children }) {
 export default function ClaimDetail({ token }) {
   const { id } = useParams();
   const [claim, setClaim] = useState(null);
-  const [policy, setPolicy] = useState(null);
   const [explanation, setExplanation] = useState(null);
   const [review, setReview] = useState(null);
   const [timeline, setTimeline] = useState([]);
@@ -54,12 +48,6 @@ export default function ClaimDetail({ token }) {
       if (explanationResult.status === 'rejected') throw explanationResult.reason;
       if (timelineResult.status === 'rejected') throw timelineResult.reason;
       setClaim(claimResult.value);
-      if (claimResult.value.policy_id != null) {
-        const policyResult = await apiRequest(`/api/policies/${claimResult.value.policy_id}`, token).catch(() => null);
-        setPolicy(policyResult);
-      } else {
-        setPolicy(null);
-      }
       setExplanation(explanationResult.value);
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
@@ -108,7 +96,6 @@ export default function ClaimDetail({ token }) {
 
   const documentInventory = explanation?.documents || { received: [], missing: REQUIRED_DOCUMENTS };
   const documentFiles = explanation?.document_files || [];
-  const extractedDocuments = explanation?.extracted_documents || [];
   const recommendation = review || explanation?.recommendation;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
   const isFinalDecision = claim.status === 'Approved' || claim.status === 'Rejected';
@@ -126,8 +113,8 @@ export default function ClaimDetail({ token }) {
       <div className="review-grid">
         <div className="review-column">
           <DetailCard title="Claim details">
-            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{policy?.vehicle_number || '—'}</span></div>
-            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">{formatAmount(claim.claimed_amount)}{Number(claim.claimed_amount) > Number(policy?.sum_insured) && <small className="text-muted"> · Exceeds sum insured</small>}</span></div>
+            <div className="detail-row"><span className="detail-label">Vehicle</span><span className="detail-value">{claim.vehicle_number || '—'}</span></div>
+            <div className="detail-row"><span className="detail-label">Claimed amount</span><span className="detail-value">₹{Number(claim.claimed_amount || 0).toLocaleString('en-IN')}</span></div>
             <div className="detail-row"><span className="detail-label">Incident date</span><span className="detail-value">{display(claim.incident_date)}</span></div>
             <div className="claim-description">{claim.incident_description || 'No incident description provided.'}</div>
           </DetailCard>
@@ -154,25 +141,27 @@ export default function ClaimDetail({ token }) {
             <ClaimFiles claimId={claim.claim_id} documents={documentFiles} token={token} />
           </DetailCard>
 
-          <DetailCard title="Extracted document fields">
-            {extractedDocuments.some(document => Object.keys(document.extracted_fields?.fields || {}).length > 0
-              || document.extracted_fields?.note || document.extracted_fields?.text_layer_confidence != null) ? (
-              extractedDocuments.map(document => {
-                const extraction = document.extracted_fields || {};
-                const fields = extraction.fields || extraction;
-                const entries = Object.entries(fields).filter(([key]) => !["note", "text_layer_confidence"].includes(key));
-                if (!entries.length && !extraction.note) return null;
-                return <div className="document-extraction" key={document.document_id}>
-                  <h4>{formatDocument(document.doc_type)}</h4>
-                  {entries.map(([name, value]) => <div className="detail-row" key={name}>
-                    <span className="detail-label">{name.replaceAll('_', ' ')}</span>
-                    <span className="detail-value">{String(value)} <small className="text-muted">Extracted automatically, needs checking</small></span>
-                  </div>)}
-                  {extraction.text_layer_confidence != null && <p className="text-muted">Text-layer confidence: {extraction.text_layer_confidence}</p>}
-                  {extraction.note && <p className="text-muted">{extraction.note}</p>}
-                </div>;
-              })
-            ) : <p className="text-muted">No extracted fields are available.</p>}
+          <DetailCard title="OCR extracted fields">
+            {documentFiles.some(doc => doc.extracted_fields && Object.keys(doc.extracted_fields).length > 0) ? (
+              documentFiles.filter(doc => doc.extracted_fields && Object.keys(doc.extracted_fields).length > 0).map(doc => (
+                <div key={doc.document_id} className="ocr-doc-group">
+                  <h4 className="ocr-doc-title">{DOCUMENT_LABELS[doc.doc_type] || doc.doc_type}</h4>
+                  {Object.entries(doc.extracted_fields).map(([field, val]) => {
+                    const value = typeof val === 'object' && val !== null ? val.value : val;
+                    const confidence = typeof val === 'object' && val !== null ? val.confidence : null;
+                    return (
+                      <div className="detail-row" key={field}>
+                        <span className="detail-label">{field.replaceAll('_', ' ')}</span>
+                        <span className="detail-value">
+                          {value || '—'}
+                          {confidence != null && <span className={`ocr-confidence ${confidence >= 0.8 ? 'ocr-high' : confidence >= 0.5 ? 'ocr-medium' : 'ocr-low'}`}>{Math.round(confidence * 100)}%</span>}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            ) : <p className="text-muted">No fields have been extracted from uploaded documents yet.</p>}
           </DetailCard>
 
           <DetailCard title="Claim timeline">
@@ -208,6 +197,28 @@ export default function ClaimDetail({ token }) {
               <div className="fraud-risk">{review.risk_level || 'Risk level unavailable'}</div>
               {review.fraud_status === 'not run' && <p className="text-muted">The fraud assessment did not run.</p>}
             </> : <p className="text-muted">No reviewer fraud assessment is available for this claim.</p>}
+          </DetailCard>
+
+          <DetailCard title="Explainability (XAI)">
+            {explanation?.counterfactuals?.length > 0 ? (
+              <div className="xai-section">
+                <p className="xai-subtitle">What would change the outcome?</p>
+                {explanation.counterfactuals.map((cf, i) => (
+                  <div className="xai-item" key={i}>
+                    <span className="xai-factor">{cf.factor?.replaceAll('_', ' ') || `Factor ${i + 1}`}</span>
+                    <span className="xai-change">{cf.original} → {cf.changed}</span>
+                    <span className={`xai-impact ${cf.flips_decision ? 'xai-flips' : ''}`}>{cf.flips_decision ? 'Would flip decision' : 'No impact on decision'}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="xai-section">
+                {recommendation?.evidence?.length > 0 ? <>
+                  <p className="xai-subtitle">Key factors in this decision</p>
+                  <ul className="evidence-list">{recommendation.evidence.map((item, i) => <li key={i}>{item.reason || JSON.stringify(item)}</li>)}</ul>
+                </> : <p className="text-muted">Counterfactual explanations will appear here once the XAI module is connected.</p>}
+              </div>
+            )}
           </DetailCard>
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
