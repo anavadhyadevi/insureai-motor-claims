@@ -62,6 +62,7 @@ function HomeStackScreen() {
       <HomeStack.Screen name="Damage" component={DamageScreen} />
       <HomeStack.Screen name="DamageResult" component={DamageResultScreen} />
       <HomeStack.Screen name="PolicyAdvisor" component={PolicyAdvisorScreen} />
+      <HomeStack.Screen name="Documents" component={DocumentsScreen} />
     </HomeStack.Navigator>
   );
 }
@@ -74,6 +75,7 @@ function PolicyStackScreen() {
       <PolicyStack.Screen name="PolicyTypeDetail" component={PolicyDetailScreen} />
       <PolicyStack.Screen name="PolicyAdvisor" component={PolicyAdvisorScreen} />
       <PolicyStack.Screen name="ComparePolicies" component={ComparePoliciesScreen} />
+      <PolicyStack.Screen name="ChoosePolicy" component={ChoosePolicyScreen} />
     </PolicyStack.Navigator>
   );
 }

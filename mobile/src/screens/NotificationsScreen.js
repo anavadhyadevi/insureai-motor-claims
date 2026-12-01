@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { markNotificationRead } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
@@ -94,6 +94,9 @@ export default function NotificationsScreen({ navigation }) {
                       // Keep the notification unread until the API confirms it.
                     }
                   }
+                  if (n.claim_id) {
+                    navigation.navigate('ClaimDetails', { claimId: n.claim_id });
+                  }
                 }}
               >
                 <View style={[styles.iconWrap, { backgroundColor: isDark ? config.color + '20' : config.bg }]}>
@@ -124,22 +127,22 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   headerCenter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
+  title: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
   countBadge: { backgroundColor: Colors.error, paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full },
-  countText: { color: Colors.white, fontSize: FontSize.xs, fontFamily: Fonts.bold },
+  countText: { color: Colors.white, fontSize: FontSize.xs, fontWeight: '700' },
   markAllBtn: { paddingHorizontal: 8 },
-  markAllText: { fontSize: FontSize.sm, color: Colors.secondary, fontFamily: Fonts.semibold },
+  markAllText: { fontSize: FontSize.sm, color: Colors.secondary, fontWeight: '600' },
   content: { paddingHorizontal: Spacing.base },
   empty: { alignItems: 'center', paddingTop: 80 },
-  emptyTitle: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.text, marginTop: Spacing.lg },
+  emptyTitle: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text, marginTop: Spacing.lg },
   emptyMsg: { fontSize: FontSize.base, color: Colors.textSecondary, marginTop: Spacing.xs },
   notifCard: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.borderLight },
   notifUnread: { borderLeftWidth: 3, borderLeftColor: Colors.secondary },
   iconWrap: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
   notifContent: { flex: 1 },
   notifTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  notifTitle: { fontSize: FontSize.sm, fontFamily: Fonts.medium, color: Colors.text, flex: 1, marginRight: 8 },
-  notifTitleUnread: { fontFamily: Fonts.bold },
+  notifTitle: { fontSize: FontSize.sm, fontWeight: '500', color: Colors.text, flex: 1, marginRight: 8 },
+  notifTitleUnread: { fontWeight: '700' },
   notifDate: { fontSize: FontSize.xs, color: Colors.textLight },
   notifMsg: { fontSize: FontSize.sm, color: Colors.textSecondary, lineHeight: 18 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.secondary, marginLeft: 4, marginTop: 4 },

@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { useTheme } from '../data/themeStore';
 import { useAuth } from '../data/authStore';
 import { useI18n } from '../data/i18n';
@@ -99,7 +99,17 @@ export default function ChoosePolicyScreen({ navigation, route }) {
   };
 
   const handleConfirm = () => {
-    navigation.navigate('AddPolicy');
+    const selectedAddOnNames = addOns
+      .filter(a => selectedAddOns.includes(a.id))
+      .map(a => a.name);
+    navigation.navigate('AddPolicy', {
+      insurer: insurer?.name,
+      plan: plan?.name,
+      addOns: selectedAddOnNames,
+      basePremium: plan?.basePremium,
+      totalPremium,
+      vehicleId,
+    });
   };
 
   return (
@@ -293,7 +303,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
   },
-  headerTitle: { fontSize: FontSize.xl, fontFamily: Fonts.extrabold, color: Colors.white },
+  headerTitle: { fontSize: FontSize.xl, fontWeight: '800', color: Colors.white },
   headerSubtitle: { fontSize: FontSize.sm, color: 'rgba(255,255,255,0.6)', marginTop: Spacing.xs },
   stepRow: { flexDirection: 'row', gap: 8, marginTop: Spacing.md },
   stepDot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)' },
@@ -307,7 +317,7 @@ const styles = StyleSheet.create({
   },
   insurerCardActive: { borderColor: Colors.secondary, backgroundColor: Colors.secondary + '05' },
   insurerIcon: { width: 52, height: 52, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md },
-  insurerName: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
+  insurerName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
   insurerSub: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: Colors.border, justifyContent: 'center', alignItems: 'center' },
   radioActive: { borderColor: Colors.secondary },
@@ -322,12 +332,12 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', backgroundColor: Colors.accent + '20',
     paddingHorizontal: 10, paddingVertical: 3, borderRadius: Radius.full, marginBottom: Spacing.sm,
   },
-  popularText: { fontSize: FontSize.xs, fontFamily: Fonts.bold, color: Colors.accent },
+  popularText: { fontSize: FontSize.xs, fontWeight: '700', color: Colors.accent },
   planHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md },
   planIcon: { width: 44, height: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md },
-  planName: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
+  planName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
   planSub: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 1 },
-  planPrice: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.primary, textAlign: 'right' },
+  planPrice: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.primary, textAlign: 'right' },
   planPriceLabel: { fontSize: FontSize.xs, color: Colors.textSecondary, textAlign: 'right' },
   planFeatures: { gap: 6 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -337,12 +347,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg,
     marginBottom: Spacing.lg, borderWidth: 1, borderColor: Colors.borderLight,
   },
-  summaryTitle: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.md },
+  summaryTitle: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   summaryLabel: { fontSize: FontSize.base, color: Colors.textSecondary },
-  summaryValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text },
+  summaryValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text },
 
-  sectionLabel: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text, marginBottom: Spacing.md },
+  sectionLabel: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text, marginBottom: Spacing.md },
 
   noAddOnCard: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
@@ -358,7 +368,7 @@ const styles = StyleSheet.create({
   },
   addOnCardActive: { borderColor: Colors.secondary + '60', backgroundColor: Colors.secondary + '05' },
   addOnIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md },
-  addOnName: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text },
+  addOnName: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text },
   addOnPrice: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 1 },
   checkbox: {
     width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: Colors.border,
@@ -374,13 +384,13 @@ const styles = StyleSheet.create({
   },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.md },
   totalLabel: { fontSize: FontSize.base, color: Colors.textSecondary },
-  totalValue: { fontSize: FontSize.lg, fontFamily: Fonts.bold, color: Colors.primary },
+  totalValue: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.primary },
   continueBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     backgroundColor: Colors.secondary, borderRadius: Radius.xl,
     paddingVertical: Spacing.base, gap: Spacing.sm,
   },
-  continueBtnText: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.white },
+  continueBtnText: { fontSize: FontSize.md, fontWeight: '700', color: Colors.white },
   skipLink: { alignItems: 'center', paddingTop: Spacing.md },
-  skipLinkText: { fontSize: FontSize.sm, color: Colors.textSecondary, fontFamily: Fonts.semibold },
+  skipLinkText: { fontSize: FontSize.sm, color: Colors.textSecondary, fontWeight: '600' },
 });

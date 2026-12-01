@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -71,14 +71,14 @@ export default function HelpCentreScreen({ navigation }) {
               <Text style={[styles.contactLabel, { color: colors.text }]}>{t('chatWithAI')}</Text>
               <Text style={[styles.contactDesc, { color: colors.textLight }]}>{t('instantAnswers')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.contactOption} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.contactOption} activeOpacity={0.7} onPress={() => Linking.openURL('tel:18001234567')}>
               <View style={[styles.contactIcon, { backgroundColor: Colors.primary + '10' }]}>
                 <Ionicons name="call-outline" size={22} color={Colors.primary} />
               </View>
               <Text style={[styles.contactLabel, { color: colors.text }]}>{t('callUs')}</Text>
               <Text style={[styles.contactDesc, { color: colors.textLight }]}>1800-123-4567</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.contactOption} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.contactOption} activeOpacity={0.7} onPress={() => Linking.openURL('mailto:support@insureai.in')}>
               <View style={[styles.contactIcon, { backgroundColor: '#F59E0B15' }]}>
                 <Ionicons name="mail-outline" size={22} color="#F59E0B" />
               </View>

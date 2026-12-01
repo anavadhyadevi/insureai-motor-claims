@@ -141,8 +141,8 @@ export default function HomeScreen({ navigation }) {
                   >
                     <View style={styles.vehicleTop}>
                       <View>
-                        <Text style={styles.vehicleNickname}>{item.nickname}</Text>
-                        <Text style={styles.vehicleModel}>{item.manufacturer} {item.model}</Text>
+                        <Text style={styles.vehicleNickname}>{item.nickname || 'My Vehicle'}</Text>
+                        <Text style={styles.vehicleModel}>{item.manufacturer && item.model ? `${item.manufacturer} ${item.model}` : item.regNumber || 'Vehicle'}</Text>
                       </View>
                       <View style={styles.vehicleIconCircle}>
                         <Ionicons name="car-sport" size={28} color={Colors.secondary} />
@@ -155,7 +155,7 @@ export default function HomeScreen({ navigation }) {
                       </View>
                       <View style={styles.vehicleInfo}>
                         <View style={[styles.fuelDot, { backgroundColor: item.fuelType === 'Petrol' ? Colors.success : Colors.info }]} />
-                        <Text style={styles.vehicleReg}>{item.fuelType} | {item.year}</Text>
+                        <Text style={styles.vehicleReg}>{item.fuelType || 'N/A'} | {item.year || '—'}</Text>
                       </View>
                     </View>
                   </LinearGradient>
@@ -239,7 +239,11 @@ export default function HomeScreen({ navigation }) {
             const typeIcons = { warning: 'alert-circle', info: 'information-circle', success: 'checkmark-circle' };
             const typeColors = { warning: Colors.warning, info: Colors.info, success: Colors.success };
             return (
-              <TouchableOpacity key={n.id} style={[styles.activityCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]} activeOpacity={0.85}>
+              <TouchableOpacity key={n.id} style={[styles.activityCard, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]} activeOpacity={0.85}
+                onPress={() => {
+                  if (n.claim_id) navigation.navigate('ClaimDetails', { claimId: n.claim_id });
+                  else navigation.navigate('Notifications');
+                }}>
                 <View style={[styles.activityIconWrap, { backgroundColor: (typeColors[n.type] || Colors.info) + '15' }]}>
                   <Ionicons name={typeIcons[n.type] || 'information-circle'} size={20} color={typeColors[n.type] || Colors.info} />
                 </View>
