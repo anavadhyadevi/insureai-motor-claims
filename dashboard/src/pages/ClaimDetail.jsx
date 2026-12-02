@@ -157,6 +157,17 @@ export default function ClaimDetail({ token }) {
         setPolicy(null);
       }
       setExplanation(explanationResult.value);
+      const savedExpected = explanationResult.value.expected_breakdown;
+      if (savedExpected?.available) {
+        const savedLines = Object.fromEntries((savedExpected.lines || []).map(line => [line.category, line.amount]));
+        setPartAmounts({
+          metal_amount: savedLines.metal || '0.00',
+          rubber_plastic_amount: savedLines.rubber_plastic || '0.00',
+          glass_amount: savedLines.glass || '0.00',
+          fibreglass_amount: savedLines.fibreglass || '0.00',
+          labour_amount: savedExpected.labour || '0.00',
+        });
+      }
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
       const amountSources = availableAmountSources(explanationResult.value.extracted_documents || []);
