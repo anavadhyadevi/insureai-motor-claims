@@ -31,6 +31,8 @@ def test_amount_calculation_is_independent_of_fraud_duplicate_and_recommendation
     fraud_score, duplicate_flag, recommendation = 0.99, True, "reject"
     second = _calculate()
     assert (fraud_score, duplicate_flag, recommendation) == (0.99, True, "reject")
+    first.pop("calculated_at", None)
+    second.pop("calculated_at", None)
     assert first == second
     assert first["expected_amount"] == "20775.00"
     assert first["illustrative"] is True

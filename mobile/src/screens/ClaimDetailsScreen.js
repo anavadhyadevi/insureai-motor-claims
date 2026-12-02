@@ -77,8 +77,19 @@ function ApprovalBreakdown({ breakdown, approvedAmount, colors }) {
   if (!breakdown) {
     return <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Breakdown unavailable for this decision</Text>;
   }
+  if (breakdown.expected_amount !== null && breakdown.expected_amount !== undefined) {
+    return <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
+      <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Approved amount breakdown</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Expected amount after depreciation and deductibles: {formatMoney(breakdown.expected_amount)}</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>After sum insured cap: {formatMoney(breakdown.capped_amount)} (limit {formatMoney(breakdown.sum_insured)})</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Investigator adjustment{breakdown.adjustment_reason ? `: ${breakdown.adjustment_reason}` : ''}: {formatMoney(breakdown.adjustment_amount)}</Text>
+      <Text style={[styles.detailLine, styles.approvalBreakdownTotal, { color: colors.text }]}>Approved amount: {formatMoney(approvedAmount || breakdown.approved_amount)}</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Reviewed source: {DOCUMENT_NAMES[breakdown.source_document_type] || 'Estimate or invoice'} {formatMoney(breakdown.source_amount)}</Text>
+    </View>;
+  }
   return <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
     <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Approved amount breakdown</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{breakdown.depreciation_note || 'No depreciation applied: save an expected amount snapshot first'}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{DOCUMENT_NAMES[breakdown.source_document_type] || 'Estimate or invoice'}: {formatMoney(breakdown.source_amount)}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Policy deductible: − {formatMoney(breakdown.deductible)}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>After deductible: {formatMoney(breakdown.amount_after_deductible)}</Text>

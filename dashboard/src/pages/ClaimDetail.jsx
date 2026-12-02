@@ -52,9 +52,12 @@ function availableAmountSources(documents = []) {
   return documents.filter(document => ['invoice', 'repair_estimate'].includes(document.doc_type));
 }
 
-function calculatePreview(source, deductible, sumInsured, adjustment) {
-  if ([source, deductible, sumInsured, adjustment].some(value => value === null)) return null;
-  const afterDeductible = source > deductible ? source - deductible : 0n;
+function calculatePreview(source, deductible, sumInsured, adjustment, expectedAmount = null) {
+  if ([sumInsured, adjustment].some(value => value === null)
+    || (expectedAmount === null && [source, deductible].some(value => value === null))) return null;
+  const afterDeductible = expectedAmount !== null
+    ? expectedAmount
+    : source > deductible ? source - deductible : 0n;
   const capped = afterDeductible < sumInsured ? afterDeductible : sumInsured;
   const adjusted = capped + adjustment;
   return {
@@ -75,8 +78,17 @@ function breakdownAmount(value) {
 function ApprovalBreakdown({ breakdown, approvedAmount }) {
   if (!breakdown) return <p className="text-muted">Breakdown unavailable for this decision</p>;
   const sourceLabel = formatDocument(breakdown.source_document_type || 'repair_estimate');
+  if (breakdown.expected_amount !== null && breakdown.expected_amount !== undefined) return <div className="approval-breakdown">
+    <h4>Approved amount breakdown</h4>
+    <div className="detail-row"><span className="detail-label">Expected amount after depreciation and deductibles</span><span className="detail-value">{breakdownAmount(breakdown.expected_amount)}</span></div>
+    <div className="detail-row"><span className="detail-label">After sum insured cap</span><span className="detail-value">{breakdownAmount(breakdown.capped_amount)} (limit {breakdownAmount(breakdown.sum_insured)})</span></div>
+    <div className="detail-row"><span className="detail-label">Investigator adjustment{breakdown.adjustment_reason ? `: ${breakdown.adjustment_reason}` : ''}</span><span className="detail-value">{breakdownAmount(breakdown.adjustment_amount)}</span></div>
+    <div className="detail-row approval-total"><strong>Approved amount</strong><strong>{breakdownAmount(approvedAmount || breakdown.approved_amount)}</strong></div>
+    <p className="text-muted">Reviewed source: {sourceLabel} {breakdownAmount(breakdown.source_amount)}</p>
+  </div>;
   return <div className="approval-breakdown">
     <h4>Approved amount breakdown</h4>
+    <p className="text-muted">{breakdown.depreciation_note || 'No depreciation applied: save an expected amount snapshot first'}</p>
     <div className="detail-row"><span className="detail-label">{sourceLabel}</span><span className="detail-value">{breakdownAmount(breakdown.source_amount)}</span></div>
     <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {breakdownAmount(breakdown.deductible)}</span></div>
     <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{breakdownAmount(breakdown.amount_after_deductible)}</span></div>
@@ -95,7 +107,7 @@ function ExpectedBreakdown({ breakdown, amount, comparisons = {} }) {
     {breakdown.used_default_schedule && <p className="text-muted">Using default IRDAI tariff schedule</p>}
     {breakdown.schedule_key === 'irda-motor-tariff' && <p className="text-muted">Rates follow the IRDAI motor tariff schedule but are not yet verified against this policy's wording.</p>}
     {breakdown.illustrative && <p className="text-muted">Illustrative only—depreciation rates are unverified.</p>}
-    {breakdown.lines.map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (Pending verification)' : ''}</span><span className="detail-value">{formatAmount(line.net_amount)}</span></div>)}
+    {breakdown.lines.filter(line => parseCents(line.amount) > 0n).map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (Pending verification)' : ''}</span><span className="detail-value">{breakdownAmount(line.net_amount)}</span></div>)}
     <div className="detail-row"><span className="detail-label">Labour (no depreciation)</span><span className="detail-value">{formatAmount(breakdown.labour)}</span></div>
     <div className="detail-row approval-total"><strong>Expected amount</strong><strong>{formatAmount(amount || breakdown.expected_amount)}</strong></div>
     {comparisons.claimed && <p>{comparisons.claimed}</p>}{comparisons.approved && <p>{comparisons.approved}</p>}
@@ -179,7 +191,9 @@ export default function ClaimDetail({ token }) {
     const claimedCents = parseCents(review?.claimed_amount);
     const deductibleCents = parseCents(review?.policy_money?.deductible);
     const sumInsuredCents = parseCents(review?.policy_money?.sum_insured);
-    const preview = calculatePreview(sourceCents, deductibleCents, sumInsuredCents, adjustmentCents);
+    const expectedCents = explanation?.expected_breakdown?.available
+      ? parseCents(explanation.expected_amount) : null;
+    const preview = calculatePreview(sourceCents, deductibleCents, sumInsuredCents, adjustmentCents, expectedCents);
     const calculatedCents = preview?.approved ?? null;
     const amountReasonRequired = decision === 'approve'
       && ((approvedCents !== null && claimedCents !== null && approvedCents !== claimedCents)
@@ -261,6 +275,7 @@ export default function ClaimDetail({ token }) {
   const preview = calculatePreview(
     parseCents(sourceAmount), parseCents(review?.policy_money?.deductible),
     parseCents(review?.policy_money?.sum_insured), parseCents(adjustmentAmount),
+    explanation?.expected_breakdown?.available ? parseCents(explanation.expected_amount) : null,
   );
   const claimExceedsSumInsured = parseCents(review?.claimed_amount) !== null
     && parseCents(review?.policy_money?.sum_insured) !== null
@@ -418,13 +433,22 @@ export default function ClaimDetail({ token }) {
               <label className="reason-label">Investigator adjustment
                 <input inputMode="decimal" value={adjustmentAmount} onChange={event => setAdjustmentAmount(event.target.value)} placeholder="0.00" />
               </label>
+              {!explanation?.expected_breakdown?.available && <p className="text-muted">No depreciation applied: save an expected amount snapshot first</p>}
               {preview && <div className="approval-preview" aria-live="polite">
-                <div className="detail-row"><span className="detail-label">{formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')}</span><span className="detail-value">{formatAmount(sourceAmount)}</span></div>
-                <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {formatCents(parseCents(review.policy_money.deductible))}</span></div>
-                <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{formatCents(preview.afterDeductible)}</span></div>
-                <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
-                <div className="detail-row"><span className="detail-label">Investigator adjustment</span><span className="detail-value">{parseCents(adjustmentAmount) === null ? '—' : formatCents(parseCents(adjustmentAmount))}</span></div>
-                <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                {explanation?.expected_breakdown?.available ? <>
+                  <div className="detail-row"><span className="detail-label">Expected amount after depreciation and deductibles</span><span className="detail-value">{formatCents(parseCents(explanation.expected_amount))}</span></div>
+                  <div className="detail-row"><span className="detail-label">After sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
+                  <div className="detail-row"><span className="detail-label">Investigator adjustment{reason.trim() ? `: ${reason.trim()}` : ''}</span><span className="detail-value">{formatCents(parseCents(adjustmentAmount))}</span></div>
+                  <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                  <p className="text-muted">Reviewed source: {formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')} {formatAmount(sourceAmount)}</p>
+                </> : <>
+                  <div className="detail-row"><span className="detail-label">{formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')}</span><span className="detail-value">{formatAmount(sourceAmount)}</span></div>
+                  <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {formatCents(parseCents(review.policy_money.deductible))}</span></div>
+                  <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{formatCents(preview.afterDeductible)}</span></div>
+                  <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
+                  <div className="detail-row"><span className="detail-label">Investigator adjustment{reason.trim() ? `: ${reason.trim()}` : ''}</span><span className="detail-value">{parseCents(adjustmentAmount) === null ? '—' : formatCents(parseCents(adjustmentAmount))}</span></div>
+                  <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                </>}
               </div>}
               <label className="reason-label">Approved amount (required)
                 <input inputMode="decimal" value={approvedAmount} onChange={event => setApprovedAmount(event.target.value)} placeholder="Enter the approved amount" />
