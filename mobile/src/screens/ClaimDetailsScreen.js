@@ -258,8 +258,10 @@ export default function ClaimDetailsScreen({ route, navigation }) {
               colors={colors} /> : null}
             {explanation.decision.expected_breakdown?.available ? <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
               <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Expected amount breakdown</Text>
+              {explanation.decision.expected_breakdown.used_default_schedule ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Using default IRDAI tariff schedule</Text> : null}
+              {explanation.decision.expected_breakdown.schedule_key === 'irda-motor-tariff' ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Rates follow the IRDAI motor tariff schedule but are not yet verified against this policy&apos;s wording.</Text> : null}
               {explanation.decision.expected_breakdown.illustrative ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Illustrative only—depreciation rates are unverified.</Text> : null}
-              {explanation.decision.expected_breakdown.lines.map((line) => <Text key={line.category} style={[styles.detailLine, { color: colors.textSecondary }]}>{line.sentence}{line.verified ? '' : ' (unverified placeholder)'}</Text>)}
+              {explanation.decision.expected_breakdown.lines.map((line) => <Text key={line.category} style={[styles.detailLine, { color: colors.textSecondary }]}>{line.sentence}{line.verified ? '' : ' (Pending verification)'}</Text>)}
               <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Labour ₹{explanation.decision.expected_breakdown.labour} (no depreciation)</Text>
               <Text style={[styles.detailLine, { color: colors.text, fontFamily: Fonts.semibold }]}>Expected amount: {formatMoney(explanation.decision.expected_amount)}</Text>
               {Object.values(explanation.decision.expected_comparisons || {}).filter(Boolean).map((sentence, index) => <Text key={`expected-compare-${index}`} style={[styles.detailLine, { color: colors.textSecondary }]}>{sentence}</Text>)}

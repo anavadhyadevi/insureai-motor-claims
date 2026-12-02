@@ -97,7 +97,7 @@ class PolicyCreate(BaseModel):
     zero_depreciation: bool | None = None
     voluntary_deductible: bool | None = None
     voluntary_deductible_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
-    depreciation_schedule_key: str | None = Field(default=None, max_length=120)
+    depreciation_schedule_key: str | None = Field(default="irda-motor-tariff", max_length=120)
 
     @model_validator(mode="after")
     def voluntary_amount_required(self):
@@ -114,6 +114,7 @@ class ExpectedAmountInput(BaseModel):
     metal_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     rubber_plastic_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     glass_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    fibreglass_amount: Decimal = Field(default=Decimal("0.00"), ge=0, max_digits=12, decimal_places=2)
     labour_amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
 
 

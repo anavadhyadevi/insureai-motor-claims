@@ -235,3 +235,4 @@ backend/insureai.db
 logs/
 test_docs/
 backend/insureai.backup_*.db
+backend/insureai.backup_*.db

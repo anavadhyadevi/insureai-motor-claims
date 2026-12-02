@@ -92,8 +92,10 @@ function ExpectedBreakdown({ breakdown, amount, comparisons = {} }) {
   if (!breakdown.available) return <p className="text-muted">Expected amount unavailable: {breakdown.reason}</p>;
   return <div className="approval-breakdown">
     <h4>Expected amount breakdown</h4>
+    {breakdown.used_default_schedule && <p className="text-muted">Using default IRDAI tariff schedule</p>}
+    {breakdown.schedule_key === 'irda-motor-tariff' && <p className="text-muted">Rates follow the IRDAI motor tariff schedule but are not yet verified against this policy's wording.</p>}
     {breakdown.illustrative && <p className="text-muted">Illustrative only—depreciation rates are unverified.</p>}
-    {breakdown.lines.map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (unverified placeholder)' : ''}</span><span className="detail-value">{formatAmount(line.net_amount)}</span></div>)}
+    {breakdown.lines.map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (Pending verification)' : ''}</span><span className="detail-value">{formatAmount(line.net_amount)}</span></div>)}
     <div className="detail-row"><span className="detail-label">Labour (no depreciation)</span><span className="detail-value">{formatAmount(breakdown.labour)}</span></div>
     <div className="detail-row approval-total"><strong>Expected amount</strong><strong>{formatAmount(amount || breakdown.expected_amount)}</strong></div>
     {comparisons.claimed && <p>{comparisons.claimed}</p>}{comparisons.approved && <p>{comparisons.approved}</p>}
@@ -120,7 +122,7 @@ export default function ClaimDetail({ token }) {
   const [sourceAmount, setSourceAmount] = useState('');
   const [adjustmentAmount, setAdjustmentAmount] = useState('0.00');
   const [approvedAmount, setApprovedAmount] = useState('');
-  const [partAmounts, setPartAmounts] = useState({ metal_amount: '', rubber_plastic_amount: '', glass_amount: '', labour_amount: '' });
+  const [partAmounts, setPartAmounts] = useState({ metal_amount: '', rubber_plastic_amount: '', glass_amount: '', fibreglass_amount: '0.00', labour_amount: '' });
 
   const loadClaim = useCallback(async () => {
     setLoading(true);

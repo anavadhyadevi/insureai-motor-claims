@@ -16,7 +16,6 @@ const FIELDS = [
   ['insurer', 'Insurer'], ['policy_number', 'Policy number'],
   ['vehicle_number', 'Vehicle number'], ['sum_insured', 'Sum insured'],
   ['vehicle_registration_year', 'Vehicle registration year'],
-  ['depreciation_schedule_key', 'Policy depreciation schedule key'],
   ['deductible', 'Deductible'], ['valid_from', 'Valid from (YYYY-MM-DD)'],
   ['valid_to', 'Valid to (YYYY-MM-DD)'],
 ];
@@ -27,7 +26,7 @@ export default function AddPolicyScreen({ navigation }) {
   const [form, setForm] = useState({
     insurer: '', policy_number: '', vehicle_number: '', sum_insured: '',
     deductible: '', valid_from: '', valid_to: '',
-    vehicle_registration_year: '', depreciation_schedule_key: '',
+    vehicle_registration_year: '',
     zero_depreciation: null, voluntary_deductible: null, voluntary_deductible_amount: '',
   });
   const [saving, setSaving] = useState(false);
