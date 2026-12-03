@@ -171,6 +171,33 @@ def _duplicate_claim_id(db: Session, claim: Claim) -> int | None:
     return None
 
 
+def find_photo_duplicate_matches(db: Session, claim_id: int, photos: list[ClaimDocument]) -> list[dict]:
+    """Compare newly added photos with photos attached to every other claim."""
+    incoming = [photo for photo in photos if photo.doc_type == "photo" and photo.image_hash]
+    if not incoming:
+        return []
+    existing = db.scalars(select(ClaimDocument).where(
+        ClaimDocument.claim_id != claim_id,
+        ClaimDocument.doc_type == "photo",
+        ClaimDocument.image_hash.is_not(None),
+    )).all()
+    matches = []
+    for photo in incoming:
+        for other in existing:
+            try:
+                distance = abs(imagehash.hex_to_hash(photo.image_hash) - imagehash.hex_to_hash(other.image_hash))
+            except (TypeError, ValueError):
+                continue
+            if distance <= 5:
+                matches.append({
+                    "photo_document_id": photo.document_id,
+                    "matched_claim_id": other.claim_id,
+                    "matched_document_id": other.document_id,
+                    "hash_distance": int(distance),
+                })
+    return matches
+
+
 def inspect_claim(db: Session, claim: Claim) -> FraudResult:
     """Score the claim when possible; a missing model never blocks claim processing."""
     duplicate_id = _duplicate_claim_id(db, claim)

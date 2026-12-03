@@ -80,8 +80,11 @@ def test_claimed_amount_validation_and_amount_above_sum_insured(client):
 
     valid = client.post("/api/claims", headers=headers(token), json={**base, "claimed_amount": 12000})
     assert valid.status_code == 201, valid.text
-    above_sum_insured = client.post("/api/claims", headers=headers(token),
-                                    json={**base, "claimed_amount": 400001})
+    second_token = register(client, "amount-second@example.com")
+    second_policy = policy(client, second_token, "AMOUNT-SECOND")
+    above_sum_insured = client.post("/api/claims", headers=headers(second_token),
+                                    json={**base, "policy_id": second_policy["policy_id"],
+                                          "claimed_amount": 400001})
     assert above_sum_insured.status_code == 201, above_sum_insured.text
 
 

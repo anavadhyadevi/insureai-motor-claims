@@ -70,6 +70,21 @@ function formatDocument(type) {
   return DOCUMENT_LABELS[type] || type.replaceAll('_', ' ');
 }
 
+function groupFindingsByPhoto(findings = [], documents = []) {
+  const grouped = new Map();
+  findings.forEach(finding => {
+    const key = finding.document_id == null ? 'unknown' : String(finding.document_id);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(finding);
+  });
+  return Array.from(grouped, ([documentId, photoFindings]) => ({
+    document: documentId === 'unknown' ? null : documents.find(document =>
+      document.doc_type === 'photo' && String(document.document_id) === documentId),
+    documentId,
+    findings: photoFindings,
+  }));
+}
+
 function breakdownAmount(value) {
   const cents = parseCents(value);
   return cents === null ? '—' : formatCents(cents);
@@ -277,6 +292,7 @@ export default function ClaimDetail({ token }) {
 
   const documentInventory = explanation?.documents || { received: [], missing: REQUIRED_DOCUMENTS };
   const documentFiles = explanation?.document_files || [];
+  const findingsByPhoto = groupFindingsByPhoto(explanation?.findings || [], documentFiles);
   const extractedDocuments = explanation?.extracted_documents || [];
   const recommendation = review || explanation?.recommendation;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
@@ -312,14 +328,18 @@ export default function ClaimDetail({ token }) {
           </DetailCard>
 
           <DetailCard title="Damage findings">
-            {explanation.findings?.length ? <div className="finding-list">{explanation.findings.map(finding => (
-              <article className="finding-row" key={finding.finding_id}>
-                <div><strong>{finding.part || 'Vehicle part'}</strong><span>{finding.damage_type || 'Damage'} · {finding.severity || 'Severity not provided'}</span></div>
-                <span className={`finding-label ${finding.damage_status === 'confirmed' ? 'finding-confirmed' : finding.damage_status === 'possible' ? 'finding-possible' : 'finding-unknown'}`}>
-                  {finding.damage_status === 'confirmed' ? 'Confirmed' : finding.damage_status === 'possible' ? 'Possible' : 'Needs review'}
-                </span>
-              </article>
-            ))}</div> : <p className="text-muted">No damage findings are available.</p>}
+            {findingsByPhoto.length ? findingsByPhoto.map(group => <div className="document-extraction" key={group.documentId}>
+              <h4>{group.document?.original_filename || (group.documentId === 'unknown' ? 'Source photo unavailable' : `Photo ${group.documentId}`)}</h4>
+              <p className="text-muted">{group.document ? `Uploaded ${display(group.document.uploaded_at)}` : 'Upload time unavailable'}</p>
+              <div className="finding-list">{group.findings.map(finding => (
+                <article className="finding-row" key={finding.finding_id}>
+                  <div><strong>{finding.part || 'Vehicle part'}</strong><span>{finding.damage_type || 'Damage'} · {finding.severity || 'Severity not provided'}</span></div>
+                  <span className={`finding-label ${finding.damage_status === 'confirmed' ? 'finding-confirmed' : finding.damage_status === 'possible' ? 'finding-possible' : 'finding-unknown'}`}>
+                    {finding.damage_status === 'confirmed' ? 'Confirmed' : finding.damage_status === 'possible' ? 'Possible' : 'Needs review'}
+                  </span>
+                </article>
+              ))}</div>
+            </div>) : <p className="text-muted">No damage findings are available.</p>}
           </DetailCard>
 
           <DetailCard title="Documents">

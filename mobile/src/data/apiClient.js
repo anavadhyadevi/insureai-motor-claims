@@ -100,6 +100,9 @@ export function getPolicySourceUrl(filename, pageStart) {
 }
 export const createPolicy = (policy) => request('/api/policies', json('POST', policy));
 export const createClaim = (claim) => request('/api/claims', json('POST', claim));
+export const getClaim = (claimId) => request(`/api/claims/${claimId}`);
+export const updateClaim = (claimId, changes) => request(`/api/claims/${claimId}`, json('PATCH', changes));
+export const resubmitClaim = (claimId) => request(`/api/claims/${claimId}/resubmit`, { method: 'POST' });
 export const listClaims = () => request('/api/claims');
 export const submitClaim = (claimId) => request(`/api/claims/${claimId}/submit`, { method: 'POST' });
 export const getClaimExplanation = (claimId) => request(`/api/claims/${claimId}/explanation`);

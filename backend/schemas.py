@@ -133,6 +133,19 @@ class ClaimCreate(BaseModel):
     claimed_amount: float = Field(gt=0, le=100_000_000, allow_inf_nan=False)
 
 
+class ClaimEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    incident_description: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("incident_description")
+    @classmethod
+    def description_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Incident description cannot be blank")
+        return value
+
+
 class ClaimOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     claim_id: int
