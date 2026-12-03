@@ -21,9 +21,9 @@ export default function AboutScreen({ navigation }) {
   ];
 
   const legalItems = [
-    { icon: 'document-text-outline', label: t('termsOfService') },
-    { icon: 'lock-closed-outline', label: t('privacyPolicy') },
-    { icon: 'code-slash-outline', label: t('licenses') },
+    { icon: 'document-text-outline', label: t('termsOfService'), url: 'https://www.insureai.in/terms' },
+    { icon: 'lock-closed-outline', label: t('privacyPolicy'), url: 'https://www.insureai.in/privacy' },
+    { icon: 'code-slash-outline', label: t('licenses'), url: 'https://www.insureai.in/licenses' },
   ];
 
   const bg = isDark ? colors.background : Colors.background;
@@ -87,6 +87,7 @@ export default function AboutScreen({ navigation }) {
                 key={i}
                 style={[styles.legalRow, i < legalItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: borderClr }]}
                 activeOpacity={0.7}
+                onPress={() => Linking.openURL(item.url)}
               >
                 <View style={[styles.legalIconWrap, { backgroundColor: (isDark ? colors.primary : Colors.primary) + '08' }]}>
                   <Ionicons name={item.icon} size={18} color={isDark ? colors.primary : Colors.primary} />
@@ -99,18 +100,18 @@ export default function AboutScreen({ navigation }) {
 
           <Text style={[styles.sectionTitle, { color: textSec }]}>{t('contactUs')}</Text>
           <View style={[styles.card, Shadow.sm, { backgroundColor: cardBg, borderColor: borderClr }]}>
-            <View style={[styles.contactRow, { borderBottomWidth: 1, borderBottomColor: borderClr }]}>
+            <TouchableOpacity style={[styles.contactRow, { borderBottomWidth: 1, borderBottomColor: borderClr }]} onPress={() => Linking.openURL('mailto:support@insureai.in')}>
               <Ionicons name="mail-outline" size={18} color={textLt} />
               <Text style={[styles.contactText, { color: textClr }]}>support@insureai.in</Text>
-            </View>
-            <View style={[styles.contactRow, { borderBottomWidth: 1, borderBottomColor: borderClr }]}>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.contactRow, { borderBottomWidth: 1, borderBottomColor: borderClr }]} onPress={() => Linking.openURL('tel:18001234567')}>
               <Ionicons name="call-outline" size={18} color={textLt} />
               <Text style={[styles.contactText, { color: textClr }]}>1800-123-4567</Text>
-            </View>
-            <View style={styles.contactRow}>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL('https://www.insureai.in')}>
               <Ionicons name="globe-outline" size={18} color={textLt} />
               <Text style={[styles.contactText, { color: textClr }]}>www.insureai.in</Text>
-            </View>
+            </TouchableOpacity>
           </View>
 
           <Text style={[styles.copyright, { color: textLt }]}>{t('madeInIndia')}</Text>

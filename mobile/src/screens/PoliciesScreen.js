@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Spacing, Radius, FontSize, Shadow, Fonts } from '../theme/colors';
+import { Colors, Spacing, Radius, FontSize, Shadow } from '../theme/colors';
 import { policyTypes } from '../data/mockData';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
@@ -15,6 +15,8 @@ export default function PoliciesScreen({ navigation, route }) {
   const { isDark, colors } = useTheme();
   const { t } = useI18n();
   const [tab, setTab] = useState('my');
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     if (route.params?.showMyPolicies) {
@@ -22,6 +24,16 @@ export default function PoliciesScreen({ navigation, route }) {
       navigation.setParams({ showMyPolicies: false });
     }
   }, [route.params?.showMyPolicies, navigation]);
+
+  const q = searchQuery.toLowerCase().trim();
+  const filteredPolicies = q
+    ? policies.filter(p =>
+        (p.insurer || '').toLowerCase().includes(q) ||
+        (p.policyNumber || '').toLowerCase().includes(q) ||
+        (p.vehicleName || '').toLowerCase().includes(q) ||
+        (p.type || '').toLowerCase().includes(q)
+      )
+    : policies;
 
   const formatDate = (d) => {
     const date = new Date(d);
@@ -34,10 +46,29 @@ export default function PoliciesScreen({ navigation, route }) {
       {/* Header */}
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]}>{t('insurancePolicies')}</Text>
-        <TouchableOpacity style={[styles.searchBtn, { backgroundColor: colors.card }]}>
-          <Ionicons name="search-outline" size={22} color={colors.text} />
+        <TouchableOpacity style={[styles.searchBtn, { backgroundColor: colors.card }]} onPress={() => { setSearchVisible(!searchVisible); if (searchVisible) setSearchQuery(''); }}>
+          <Ionicons name={searchVisible ? 'close' : 'search-outline'} size={22} color={colors.text} />
         </TouchableOpacity>
       </View>
+
+      {searchVisible && (
+        <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+          <Ionicons name="search-outline" size={18} color={colors.textLight} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.text }]}
+            placeholder="Search by insurer, policy number, vehicle..."
+            placeholderTextColor={colors.textLight}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoFocus
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Ionicons name="close-circle" size={18} color={colors.textLight} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* Tabs */}
       <View style={[styles.tabs, { backgroundColor: colors.card }]}>
@@ -58,7 +89,7 @@ export default function PoliciesScreen({ navigation, route }) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         {tab === 'my' ? (
           <>
-            {policies.map(p => (
+            {filteredPolicies.map(p => (
               <TouchableOpacity
                 key={p.id}
                 style={[styles.policyCard, Shadow.md, { backgroundColor: colors.card, borderColor: colors.borderLight }]}
@@ -175,46 +206,48 @@ export default function PoliciesScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
-  title: { fontSize: FontSize.xl, fontFamily: Fonts.bold, color: Colors.text },
+  title: { fontSize: FontSize.xl, fontWeight: '700', color: Colors.text },
   searchBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
+  searchBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.base, marginBottom: Spacing.md, paddingHorizontal: Spacing.md, height: 44, borderRadius: Radius.md, borderWidth: 1, gap: 8 },
+  searchInput: { flex: 1, fontSize: FontSize.sm, paddingVertical: 0 },
   tabs: { flexDirection: 'row', marginHorizontal: Spacing.base, marginBottom: Spacing.md, backgroundColor: Colors.white, borderRadius: Radius.md, padding: 4, ...Shadow.sm },
   tab: { flex: 1, paddingVertical: Spacing.sm + 2, borderRadius: Radius.sm, alignItems: 'center' },
   tabActive: { backgroundColor: Colors.primary },
-  tabText: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, color: Colors.textSecondary },
+  tabText: { fontSize: FontSize.sm, fontWeight: '600', color: Colors.textSecondary },
   tabTextActive: { color: Colors.white },
   content: { paddingHorizontal: Spacing.base },
   policyCard: { backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.borderLight },
   policyTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  insurerName: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
+  insurerName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
   policyType: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
   statusBadge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full, gap: 5 },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
-  statusText: { fontSize: FontSize.xs, fontFamily: Fonts.semibold },
+  statusText: { fontSize: FontSize.xs, fontWeight: '600' },
   policyMid: { marginTop: Spacing.md, gap: 6 },
   policyInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   policyInfoText: { fontSize: FontSize.sm, color: Colors.textSecondary },
   policyDivider: { height: 1, backgroundColor: Colors.borderLight, marginVertical: Spacing.md },
   policyBottom: { flexDirection: 'row', justifyContent: 'space-between' },
   policyLabel: { fontSize: FontSize.xs, color: Colors.textLight, marginBottom: 2 },
-  policyValue: { fontSize: FontSize.base, fontFamily: Fonts.semibold, color: Colors.text },
+  policyValue: { fontSize: FontSize.base, fontWeight: '600', color: Colors.text },
   addOnsRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: Spacing.md, gap: 6 },
   addOnPill: { backgroundColor: Colors.secondary + '15', paddingHorizontal: 10, paddingVertical: 4, borderRadius: Radius.full },
-  addOnText: { fontSize: FontSize.xs, color: Colors.secondaryDark, fontFamily: Fonts.medium },
+  addOnText: { fontSize: FontSize.xs, color: Colors.secondaryDark, fontWeight: '500' },
   advisorBanner: {
     flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF8E1',
     borderRadius: Radius.lg, padding: Spacing.base, marginBottom: Spacing.lg,
     borderWidth: 1, borderColor: '#FFF0B3',
   },
   advisorIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#FFF0B3', alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
-  advisorTitle: { fontSize: FontSize.sm, fontFamily: Fonts.bold, color: Colors.text },
+  advisorTitle: { fontSize: FontSize.sm, fontWeight: '700', color: Colors.text },
   advisorDesc: { fontSize: FontSize.xs, color: Colors.textSecondary, marginTop: 2 },
   exploreSubtitle: { fontSize: FontSize.base, color: Colors.textSecondary, marginBottom: Spacing.lg },
   typeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.borderLight },
   typeIconWrap: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: Spacing.md },
   typeContent: { flex: 1 },
-  typeName: { fontSize: FontSize.md, fontFamily: Fonts.bold, color: Colors.text },
-  typeSubtitle: { fontSize: FontSize.xs, color: Colors.secondary, fontFamily: Fonts.semibold, marginTop: 1 },
+  typeName: { fontSize: FontSize.md, fontWeight: '700', color: Colors.text },
+  typeSubtitle: { fontSize: FontSize.xs, color: Colors.secondary, fontWeight: '600', marginTop: 1 },
   typeDesc: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 4, lineHeight: 18 },
   compareBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary, paddingVertical: Spacing.md, borderRadius: Radius.md, marginTop: Spacing.md, gap: 8 },
-  compareBtnText: { color: Colors.white, fontSize: FontSize.base, fontFamily: Fonts.semibold },
+  compareBtnText: { color: Colors.white, fontSize: FontSize.base, fontWeight: '600' },
 });

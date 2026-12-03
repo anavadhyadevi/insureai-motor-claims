@@ -5,11 +5,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, FontSize, Radius, Shadow, Spacing, Fonts } from '../theme/colors';
+import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
 import { createPolicy } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { validateDates } from '../utils/dateValidation.mjs';
 
 const FIELDS = [
@@ -20,21 +19,26 @@ const FIELDS = [
   ['valid_to', 'Valid to (YYYY-MM-DD)'],
 ];
 
-export default function AddPolicyScreen({ navigation }) {
+export default function AddPolicyScreen({ navigation, route }) {
   const { colors, isDark } = useTheme();
-  const { refreshPolicies } = useAuth();
+  const { refreshPolicies, vehicles } = useAuth();
+  const prefill = route.params || {};
+  const prefillVehicle = prefill.vehicleId ? vehicles.find(v => v.id === prefill.vehicleId) : null;
   const [form, setForm] = useState({
-    insurer: '', policy_number: '', vehicle_number: '', sum_insured: '',
-    deductible: '', valid_from: '', valid_to: '',
-    vehicle_registration_year: '',
-    zero_depreciation: null, voluntary_deductible: null, voluntary_deductible_amount: '',
+    insurer: prefill.insurer || '',
+    policy_number: '',
+    vehicle_number: prefillVehicle?.regNumber || '',
+    sum_insured: '',
+    deductible: '',
+    valid_from: '',
+    valid_to: '',
+    vehicle_registration_year: prefillVehicle?.year ? String(prefillVehicle.year) : '',
+    zero_depreciation: null,
+    voluntary_deductible: null,
+    voluntary_deductible_amount: '',
   });
   const [saving, setSaving] = useState(false);
-  const [openDate, setOpenDate] = useState(null);
   const [dateError, setDateError] = useState('');
-
-  const localDateString = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  const parsedDate = (value) => value ? new Date(`${value}T12:00:00`) : new Date();
 
   const save = async () => {
     if (FIELDS.some(([key]) => !String(form[key]).trim())) {
@@ -42,7 +46,10 @@ export default function AddPolicyScreen({ navigation }) {
       return;
     }
     const dateValidationError = validateDates({ validFrom: form.valid_from, validTo: form.valid_to });
-    if (dateValidationError) { setDateError(dateValidationError); return; }
+    if (dateValidationError) {
+      setDateError(dateValidationError);
+      return;
+    }
     const sumInsured = Number(form.sum_insured);
     const deductible = Number(form.deductible);
     if (!Number.isFinite(sumInsured) || sumInsured <= 0 || !Number.isFinite(deductible) || deductible < 0) {
@@ -59,7 +66,8 @@ export default function AddPolicyScreen({ navigation }) {
         Alert.alert('Confirm policy details', 'Select yes or no for both add-on details.'); return;
       }
       const voluntaryAmount = form.voluntary_deductible ? Number(form.voluntary_deductible_amount) : 0;
-      if (form.voluntary_deductible && (!Number.isFinite(voluntaryAmount) || voluntaryAmount < 0)) {
+      if (form.voluntary_deductible && (!String(form.voluntary_deductible_amount).trim()
+        || !Number.isFinite(voluntaryAmount) || voluntaryAmount < 0)) {
         Alert.alert('Check voluntary deductible', 'Enter its amount.'); return;
       }
       await createPolicy({ ...form, sum_insured: sumInsured, deductible, vehicle_registration_year: year,
@@ -92,43 +100,38 @@ export default function AddPolicyScreen({ navigation }) {
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {prefill.plan && (
+            <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight, marginBottom: Spacing.md }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm }}>
+                <Ionicons name="checkmark-circle" size={20} color={Colors.success} />
+                <Text style={[styles.label, { color: colors.text, marginBottom: 0, marginLeft: 8 }]}>Selected from browser</Text>
+              </View>
+              <Text style={[{ fontSize: FontSize.sm, color: colors.textSecondary }]}>
+                {prefill.insurer} · {prefill.plan}{prefill.totalPremium ? ` · ₹${prefill.totalPremium.toLocaleString('en-IN')}/yr` : ''}
+              </Text>
+              {prefill.addOns?.length > 0 && (
+                <Text style={[{ fontSize: FontSize.sm, color: colors.textSecondary, marginTop: 4 }]}>
+                  Add-ons: {prefill.addOns.join(', ')}
+                </Text>
+              )}
+            </View>
+          )}
           <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Text style={[styles.label, { color: colors.text }]}>Policy details are user entered and pending document verification.</Text>
             {FIELDS.map(([key, label]) => (
               <View key={key} style={styles.field}>
                 <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
-                {key === 'valid_from' || key === 'valid_to' ? <>
-                  <TouchableOpacity
-                    style={[styles.input, styles.dateRow, { backgroundColor: colors.background, borderColor: colors.border }]}
-                    onPress={() => setOpenDate(openDate === key ? null : key)}
-                  >
-                    <Text style={{ color: form[key] ? colors.text : colors.textLight }}>{form[key] || 'Select date'}</Text>
-                    <Ionicons name="calendar-outline" size={18} color={colors.textLight} />
-                  </TouchableOpacity>
-                  {openDate === key && <DateTimePicker
-                    value={parsedDate(form[key] || (key === 'valid_to' ? form.valid_from : ''))}
-                    mode="date"
-                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                    minimumDate={key === 'valid_to' && form.valid_from ? new Date(parsedDate(form.valid_from).getTime() + 86400000) : undefined}
-                    onChange={(event, selected) => {
-                      if (Platform.OS === 'android') setOpenDate(null);
-                      if (selected) {
-                        const next = localDateString(selected);
-                        setForm((current) => ({ ...current, [key]: next }));
-                        setDateError('');
-                      }
-                    }}
-                  />}
-                  {Platform.OS === 'ios' && openDate === key && <TouchableOpacity onPress={() => setOpenDate(null)}><Text style={{ color: colors.secondary }}>Done</Text></TouchableOpacity>}
-                </> : <TextInput
+                <TextInput
                   style={[styles.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
                   value={String(form[key])}
-                  onChangeText={(value) => setForm((current) => ({ ...current, [key]: value }))}
+                  onChangeText={(value) => {
+                    setForm((current) => ({ ...current, [key]: value }));
+                    if (key === 'valid_from' || key === 'valid_to') setDateError('');
+                  }}
                   placeholder={label}
                   placeholderTextColor={colors.textLight}
                   keyboardType={key === 'sum_insured' || key === 'deductible' ? 'decimal-pad' : key === 'vehicle_registration_year' ? 'number-pad' : 'default'}
                   autoCapitalize={key.includes('number') ? 'characters' : 'sentences'}
-                />}
+                />
               </View>
             ))}
             {['zero_depreciation', 'voluntary_deductible'].map((key) => <View key={key} style={styles.field}>
@@ -151,15 +154,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md },
   backBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: FontSize.md, fontFamily: Fonts.bold },
+  title: { fontSize: FontSize.md, fontWeight: '700' },
   content: { padding: Spacing.base, paddingBottom: Spacing.xxxl },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.base },
   field: { marginBottom: Spacing.md },
-  label: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, marginBottom: Spacing.xs },
+  label: { fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.xs },
   input: { height: 50, borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.md, fontSize: FontSize.base },
   dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 0 },
   error: { fontSize: FontSize.sm, marginBottom: Spacing.sm },
   choice: { padding: Spacing.sm, borderWidth: 1, borderRadius: Radius.md },
   saveBtn: { backgroundColor: Colors.secondary, borderRadius: Radius.xl, paddingVertical: Spacing.base, alignItems: 'center', marginTop: Spacing.sm },
-  saveText: { color: Colors.white, fontSize: FontSize.md, fontFamily: Fonts.bold },
+  saveText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
 });
