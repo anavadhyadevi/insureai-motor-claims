@@ -48,8 +48,13 @@ def extracted_amount(fields: dict[str, Any] | None) -> Decimal | None:
 
 
 def calculate_approval(source_amount: Decimal, deductible: Decimal,
-                       sum_insured: Decimal, adjustment: Decimal) -> dict[str, Decimal]:
-    after_deductible = max(source_amount - deductible, ZERO).quantize(CENT)
+                       sum_insured: Decimal, adjustment: Decimal,
+                       expected_amount: Decimal | None = None) -> dict[str, Decimal | bool | None]:
+    uses_expected_amount = expected_amount is not None
+    after_deductible = (
+        max(expected_amount, ZERO) if uses_expected_amount
+        else max(source_amount - deductible, ZERO)
+    ).quantize(CENT)
     capped_amount = min(after_deductible, sum_insured).quantize(CENT)
     approved_amount = min(max(capped_amount + adjustment, ZERO), sum_insured).quantize(CENT)
     return {
@@ -60,4 +65,6 @@ def calculate_approval(source_amount: Decimal, deductible: Decimal,
         "capped_amount": capped_amount,
         "adjustment_amount": adjustment.quantize(CENT),
         "approved_amount": approved_amount,
+        "expected_amount": expected_amount.quantize(CENT) if expected_amount is not None else None,
+        "uses_expected_amount": uses_expected_amount,
     }

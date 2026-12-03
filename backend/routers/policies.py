@@ -54,7 +54,9 @@ def create_policy(payload: PolicyCreate, user: User = Depends(current_user), db:
         raise HTTPException(422, "valid_to must not be before valid_from")
     if db.scalar(select(Policy).where(Policy.policy_number == payload.policy_number)):
         raise HTTPException(409, "Policy number already exists")
-    policy = Policy(**payload.model_dump(), user_id=user.user_id)
+    policy_values = payload.model_dump()
+    policy_values["depreciation_schedule_key"] = policy_values.get("depreciation_schedule_key") or "irda-motor-tariff"
+    policy = Policy(**policy_values, user_id=user.user_id)
     db.add(policy); db.commit(); db.refresh(policy)
     return policy
 

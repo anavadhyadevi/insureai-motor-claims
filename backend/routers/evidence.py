@@ -16,6 +16,7 @@ from backend.services.decision import REQUIRED
 from backend.services.claim_xai import find_claim_counterfactual
 from backend.services.extraction import normalize_extracted_fields
 from backend.services.approval import money_text
+from backend.services.expected_amount import comparison_sentence
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
@@ -61,6 +62,13 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
             "approved_amount": money_text(claim.approved_amount) if claim.approved_amount is not None else None,
             "approval_breakdown": claim.approval_breakdown,
         }
+        if claim.status in {"Approved", "Rejected"}:
+            result["decision"]["expected_amount"] = str(claim.expected_amount) if claim.expected_amount is not None else None
+            result["decision"]["expected_breakdown"] = claim.expected_breakdown
+            result["decision"]["expected_comparisons"] = {
+                "claimed": comparison_sentence(claim.expected_amount, claim.claimed_amount, "claimed"),
+                "approved": comparison_sentence(claim.expected_amount, claim.approved_amount, "approved"),
+            }
         result["next_steps"] = (["Upload the missing documents: " + ", ".join(missing) + "."] if missing
                                  else ["Contact your insurer for help with your claim."])
         result["system_assessment"] = claimant_system_assessment(
@@ -76,6 +84,12 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
             )
             result["what_would_change"] = claimant_counterfactual(candidate)
     elif user.role in {"investigator", "admin"}:
+        result["expected_amount"] = str(claim.expected_amount) if claim.expected_amount is not None else None
+        result["expected_breakdown"] = claim.expected_breakdown
+        result["expected_comparisons"] = {
+            "claimed": comparison_sentence(claim.expected_amount, claim.claimed_amount, "claimed"),
+            "approved": comparison_sentence(claim.expected_amount, claim.approved_amount, "approved"),
+        }
         result["document_files"] = [{
             "document_id": document.document_id,
             "doc_type": document.doc_type,

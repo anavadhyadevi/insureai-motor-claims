@@ -9,10 +9,12 @@ import { Colors, FontSize, Radius, Shadow, Spacing } from '../theme/colors';
 import { createPolicy } from '../data/apiClient';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
+import { validateDates } from '../utils/dateValidation.mjs';
 
 const FIELDS = [
   ['insurer', 'Insurer'], ['policy_number', 'Policy number'],
   ['vehicle_number', 'Vehicle number'], ['sum_insured', 'Sum insured'],
+  ['vehicle_registration_year', 'Vehicle registration year'],
   ['deductible', 'Deductible'], ['valid_from', 'Valid from (YYYY-MM-DD)'],
   ['valid_to', 'Valid to (YYYY-MM-DD)'],
 ];
@@ -30,12 +32,22 @@ export default function AddPolicyScreen({ navigation, route }) {
     deductible: '',
     valid_from: '',
     valid_to: '',
+    vehicle_registration_year: prefillVehicle?.year ? String(prefillVehicle.year) : '',
+    zero_depreciation: null,
+    voluntary_deductible: null,
+    voluntary_deductible_amount: '',
   });
   const [saving, setSaving] = useState(false);
+  const [dateError, setDateError] = useState('');
 
   const save = async () => {
     if (FIELDS.some(([key]) => !String(form[key]).trim())) {
       Alert.alert('Missing details', 'Complete every policy field to continue.');
+      return;
+    }
+    const dateValidationError = validateDates({ validFrom: form.valid_from, validTo: form.valid_to });
+    if (dateValidationError) {
+      setDateError(dateValidationError);
       return;
     }
     const sumInsured = Number(form.sum_insured);
@@ -46,7 +58,21 @@ export default function AddPolicyScreen({ navigation, route }) {
     }
     setSaving(true);
     try {
-      await createPolicy({ ...form, sum_insured: sumInsured, deductible });
+      const year = Number(form.vehicle_registration_year);
+      if (!Number.isInteger(year) || year < 1950 || year > new Date().getFullYear()) {
+        Alert.alert('Check vehicle year', 'Enter a valid registration year.'); return;
+      }
+      if (form.zero_depreciation === null || form.voluntary_deductible === null) {
+        Alert.alert('Confirm policy details', 'Select yes or no for both add-on details.'); return;
+      }
+      const voluntaryAmount = form.voluntary_deductible ? Number(form.voluntary_deductible_amount) : 0;
+      if (form.voluntary_deductible && (!String(form.voluntary_deductible_amount).trim()
+        || !Number.isFinite(voluntaryAmount) || voluntaryAmount < 0)) {
+        Alert.alert('Check voluntary deductible', 'Enter its amount.'); return;
+      }
+      await createPolicy({ ...form, sum_insured: sumInsured, deductible, vehicle_registration_year: year,
+        zero_depreciation: form.zero_depreciation, voluntary_deductible: form.voluntary_deductible,
+        voluntary_deductible_amount: voluntaryAmount });
       await refreshPolicies();
       const tabNavigator = navigation.getParent();
       if (tabNavigator) {
@@ -97,14 +123,23 @@ export default function AddPolicyScreen({ navigation, route }) {
                 <TextInput
                   style={[styles.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]}
                   value={String(form[key])}
-                  onChangeText={(value) => setForm((current) => ({ ...current, [key]: value }))}
+                  onChangeText={(value) => {
+                    setForm((current) => ({ ...current, [key]: value }));
+                    if (key === 'valid_from' || key === 'valid_to') setDateError('');
+                  }}
                   placeholder={label}
                   placeholderTextColor={colors.textLight}
-                  keyboardType={key === 'sum_insured' || key === 'deductible' ? 'decimal-pad' : 'default'}
+                  keyboardType={key === 'sum_insured' || key === 'deductible' ? 'decimal-pad' : key === 'vehicle_registration_year' ? 'number-pad' : 'default'}
                   autoCapitalize={key.includes('number') ? 'characters' : 'sentences'}
                 />
               </View>
             ))}
+            {['zero_depreciation', 'voluntary_deductible'].map((key) => <View key={key} style={styles.field}>
+              <Text style={[styles.label, { color: colors.text }]}>{key === 'zero_depreciation' ? 'Zero depreciation confirmed?' : 'Voluntary deductible applies?'}</Text>
+              <View style={{ flexDirection: 'row', gap: Spacing.sm }}>{[true, false].map((value) => <TouchableOpacity key={String(value)} style={[styles.choice, { borderColor: form[key] === value ? colors.secondary : colors.border }]} onPress={() => setForm(current => ({ ...current, [key]: value }))}><Text style={{ color: colors.text }}>{value ? 'Yes' : 'No'}</Text></TouchableOpacity>)}</View>
+            </View>)}
+            {form.voluntary_deductible === true && <View style={styles.field}><Text style={[styles.label, { color: colors.text }]}>Voluntary deductible amount</Text><TextInput style={[styles.input, { backgroundColor: colors.background, color: colors.text, borderColor: colors.border }]} keyboardType="decimal-pad" value={form.voluntary_deductible_amount} onChangeText={value => setForm(current => ({ ...current, voluntary_deductible_amount: value }))} /></View>}
+            {!!dateError && <Text style={[styles.error, { color: colors.error || '#c62828' }]}>{dateError}</Text>}
             <TouchableOpacity style={styles.saveBtn} activeOpacity={0.85} onPress={save} disabled={saving}>
               <Text style={styles.saveText}>{saving ? 'Saving…' : 'Save policy'}</Text>
             </TouchableOpacity>
@@ -125,6 +160,9 @@ const styles = StyleSheet.create({
   field: { marginBottom: Spacing.md },
   label: { fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.xs },
   input: { height: 50, borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.md, fontSize: FontSize.base },
+  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 0 },
+  error: { fontSize: FontSize.sm, marginBottom: Spacing.sm },
+  choice: { padding: Spacing.sm, borderWidth: 1, borderRadius: Radius.md },
   saveBtn: { backgroundColor: Colors.secondary, borderRadius: Radius.xl, paddingVertical: Spacing.base, alignItems: 'center', marginTop: Spacing.sm },
   saveText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
 });

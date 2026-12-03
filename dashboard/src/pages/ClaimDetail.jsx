@@ -52,9 +52,12 @@ function availableAmountSources(documents = []) {
   return documents.filter(document => ['invoice', 'repair_estimate'].includes(document.doc_type));
 }
 
-function calculatePreview(source, deductible, sumInsured, adjustment) {
-  if ([source, deductible, sumInsured, adjustment].some(value => value === null)) return null;
-  const afterDeductible = source > deductible ? source - deductible : 0n;
+function calculatePreview(source, deductible, sumInsured, adjustment, expectedAmount = null) {
+  if ([sumInsured, adjustment].some(value => value === null)
+    || (expectedAmount === null && [source, deductible].some(value => value === null))) return null;
+  const afterDeductible = expectedAmount !== null
+    ? expectedAmount
+    : source > deductible ? source - deductible : 0n;
   const capped = afterDeductible < sumInsured ? afterDeductible : sumInsured;
   const adjusted = capped + adjustment;
   return {
@@ -75,8 +78,17 @@ function breakdownAmount(value) {
 function ApprovalBreakdown({ breakdown, approvedAmount }) {
   if (!breakdown) return <p className="text-muted">Breakdown unavailable for this decision</p>;
   const sourceLabel = formatDocument(breakdown.source_document_type || 'repair_estimate');
+  if (breakdown.expected_amount !== null && breakdown.expected_amount !== undefined) return <div className="approval-breakdown">
+    <h4>Approved amount breakdown</h4>
+    <div className="detail-row"><span className="detail-label">Expected amount after depreciation and deductibles</span><span className="detail-value">{breakdownAmount(breakdown.expected_amount)}</span></div>
+    <div className="detail-row"><span className="detail-label">After sum insured cap</span><span className="detail-value">{breakdownAmount(breakdown.capped_amount)} (limit {breakdownAmount(breakdown.sum_insured)})</span></div>
+    <div className="detail-row"><span className="detail-label">Investigator adjustment{breakdown.adjustment_reason ? `: ${breakdown.adjustment_reason}` : ''}</span><span className="detail-value">{breakdownAmount(breakdown.adjustment_amount)}</span></div>
+    <div className="detail-row approval-total"><strong>Approved amount</strong><strong>{breakdownAmount(approvedAmount || breakdown.approved_amount)}</strong></div>
+    <p className="text-muted">Reviewed source: {sourceLabel} {breakdownAmount(breakdown.source_amount)}</p>
+  </div>;
   return <div className="approval-breakdown">
     <h4>Approved amount breakdown</h4>
+    <p className="text-muted">{breakdown.depreciation_note || 'No depreciation applied: save an expected amount snapshot first'}</p>
     <div className="detail-row"><span className="detail-label">{sourceLabel}</span><span className="detail-value">{breakdownAmount(breakdown.source_amount)}</span></div>
     <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {breakdownAmount(breakdown.deductible)}</span></div>
     <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{breakdownAmount(breakdown.amount_after_deductible)}</span></div>
@@ -84,6 +96,21 @@ function ApprovalBreakdown({ breakdown, approvedAmount }) {
     <div className="detail-row"><span className="detail-label">Investigator adjustment</span><span className="detail-value">{breakdownAmount(breakdown.adjustment_amount)}</span></div>
     {breakdown.adjustment_reason && <p className="text-muted">Adjustment reason: {breakdown.adjustment_reason}</p>}
     <div className="detail-row approval-total"><strong>Approved amount</strong><strong>{breakdownAmount(approvedAmount || breakdown.approved_amount)}</strong></div>
+  </div>;
+}
+
+function ExpectedBreakdown({ breakdown, amount, comparisons = {} }) {
+  if (!breakdown) return <p className="text-muted">Expected amount unavailable until an investigator saves a calculation.</p>;
+  if (!breakdown.available) return <p className="text-muted">Expected amount unavailable: {breakdown.reason}</p>;
+  return <div className="approval-breakdown">
+    <h4>Expected amount breakdown</h4>
+    {breakdown.used_default_schedule && <p className="text-muted">Using default IRDAI tariff schedule</p>}
+    {breakdown.schedule_key === 'irda-motor-tariff' && <p className="text-muted">Rates follow the IRDAI motor tariff schedule but are not yet verified against this policy's wording.</p>}
+    {breakdown.illustrative && <p className="text-muted">Illustrative only—depreciation rates are unverified.</p>}
+    {breakdown.lines.filter(line => parseCents(line.amount) > 0n).map(line => <div key={line.category} className="detail-row"><span className="detail-label">{line.sentence}{!line.verified ? ' (Pending verification)' : ''}</span><span className="detail-value">{breakdownAmount(line.net_amount)}</span></div>)}
+    <div className="detail-row"><span className="detail-label">Labour (no depreciation)</span><span className="detail-value">{formatAmount(breakdown.labour)}</span></div>
+    <div className="detail-row approval-total"><strong>Expected amount</strong><strong>{formatAmount(amount || breakdown.expected_amount)}</strong></div>
+    {comparisons.claimed && <p>{comparisons.claimed}</p>}{comparisons.approved && <p>{comparisons.approved}</p>}
   </div>;
 }
 
@@ -107,6 +134,7 @@ export default function ClaimDetail({ token }) {
   const [sourceAmount, setSourceAmount] = useState('');
   const [adjustmentAmount, setAdjustmentAmount] = useState('0.00');
   const [approvedAmount, setApprovedAmount] = useState('');
+  const [partAmounts, setPartAmounts] = useState({ metal_amount: '', rubber_plastic_amount: '', glass_amount: '', fibreglass_amount: '0.00', labour_amount: '' });
 
   const loadClaim = useCallback(async () => {
     setLoading(true);
@@ -129,6 +157,17 @@ export default function ClaimDetail({ token }) {
         setPolicy(null);
       }
       setExplanation(explanationResult.value);
+      const savedExpected = explanationResult.value.expected_breakdown;
+      if (savedExpected?.available) {
+        const savedLines = Object.fromEntries((savedExpected.lines || []).map(line => [line.category, line.amount]));
+        setPartAmounts({
+          metal_amount: savedLines.metal || '0.00',
+          rubber_plastic_amount: savedLines.rubber_plastic || '0.00',
+          glass_amount: savedLines.glass || '0.00',
+          fibreglass_amount: savedLines.fibreglass || '0.00',
+          labour_amount: savedExpected.labour || '0.00',
+        });
+      }
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
       const amountSources = availableAmountSources(explanationResult.value.extracted_documents || []);
@@ -163,7 +202,9 @@ export default function ClaimDetail({ token }) {
     const claimedCents = parseCents(review?.claimed_amount);
     const deductibleCents = parseCents(review?.policy_money?.deductible);
     const sumInsuredCents = parseCents(review?.policy_money?.sum_insured);
-    const preview = calculatePreview(sourceCents, deductibleCents, sumInsuredCents, adjustmentCents);
+    const expectedCents = explanation?.expected_breakdown?.available
+      ? parseCents(explanation.expected_amount) : null;
+    const preview = calculatePreview(sourceCents, deductibleCents, sumInsuredCents, adjustmentCents, expectedCents);
     const calculatedCents = preview?.approved ?? null;
     const amountReasonRequired = decision === 'approve'
       && ((approvedCents !== null && claimedCents !== null && approvedCents !== claimedCents)
@@ -219,6 +260,18 @@ export default function ClaimDetail({ token }) {
     }
   }
 
+  async function saveExpectedAmount() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest(`/api/review/${id}/expected-amount`, token, {
+        method: 'POST', body: JSON.stringify({ source_document_id: Number(sourceDocumentId), ...partAmounts }),
+      });
+      setNotice(result.expected_breakdown?.available ? 'Expected amount snapshot saved.' : result.expected_breakdown?.reason || 'Expected amount unavailable.');
+      await loadClaim();
+    } catch (requestError) { setError(requestError.message || 'Unable to save expected amount.'); }
+    finally { setBusy(false); }
+  }
+
   if (loading) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="card loading-state">Loading claim…</div></div>;
   if (!claim) return <div className="page"><Link className="back-btn" to="/claims">← Back to Queue</Link><div className="alert alert-error">{error || 'Claim not found.'}</div></div>;
 
@@ -233,6 +286,7 @@ export default function ClaimDetail({ token }) {
   const preview = calculatePreview(
     parseCents(sourceAmount), parseCents(review?.policy_money?.deductible),
     parseCents(review?.policy_money?.sum_insured), parseCents(adjustmentAmount),
+    explanation?.expected_breakdown?.available ? parseCents(explanation.expected_amount) : null,
   );
   const claimExceedsSumInsured = parseCents(review?.claimed_amount) !== null
     && parseCents(review?.policy_money?.sum_insured) !== null
@@ -321,6 +375,7 @@ export default function ClaimDetail({ token }) {
             {claim.status === 'Approved' && <ApprovalBreakdown
               breakdown={explanation?.decision?.approval_breakdown || review?.approval_breakdown}
               approvedAmount={explanation?.decision?.approved_amount || review?.approved_amount} />}
+            <ExpectedBreakdown breakdown={explanation?.decision?.expected_breakdown} amount={explanation?.decision?.expected_amount} comparisons={explanation?.decision?.expected_comparisons} />
           </DetailCard>}
           <DetailCard title="AI recommendation">
             {recommendation ? <>
@@ -362,6 +417,15 @@ export default function ClaimDetail({ token }) {
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
             <div className="approval-inputs">
+              <h4>Expected amount (informational)</h4>
+              <p className="text-muted">Vehicle year: {policy?.vehicle_registration_year || 'Missing'} · Schedule: {policy?.depreciation_schedule_key || 'Missing'}</p>
+              {Object.entries(partAmounts).map(([key, value]) => <label className="reason-label" key={key}>{key.replaceAll('_amount', '').replaceAll('_', ' ')} amount
+                <input inputMode="decimal" value={value} onChange={event => setPartAmounts(current => ({ ...current, [key]: event.target.value }))} placeholder="0.00" />
+              </label>)}
+              <button className="btn btn-outline" disabled={busy || !sourceDocumentId} onClick={saveExpectedAmount}>Save expected amount snapshot</button>
+              <ExpectedBreakdown breakdown={explanation?.expected_breakdown} amount={explanation?.expected_amount} comparisons={explanation?.expected_comparisons} />
+            </div>
+            <div className="approval-inputs">
               <label className="reason-label">Amount source
                 <select value={sourceDocumentId} onChange={event => {
                   const selected = amountSources.find(document => String(document.document_id) === event.target.value);
@@ -380,13 +444,22 @@ export default function ClaimDetail({ token }) {
               <label className="reason-label">Investigator adjustment
                 <input inputMode="decimal" value={adjustmentAmount} onChange={event => setAdjustmentAmount(event.target.value)} placeholder="0.00" />
               </label>
+              {!explanation?.expected_breakdown?.available && <p className="text-muted">No depreciation applied: save an expected amount snapshot first</p>}
               {preview && <div className="approval-preview" aria-live="polite">
-                <div className="detail-row"><span className="detail-label">{formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')}</span><span className="detail-value">{formatAmount(sourceAmount)}</span></div>
-                <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {formatCents(parseCents(review.policy_money.deductible))}</span></div>
-                <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{formatCents(preview.afterDeductible)}</span></div>
-                <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
-                <div className="detail-row"><span className="detail-label">Investigator adjustment</span><span className="detail-value">{parseCents(adjustmentAmount) === null ? '—' : formatCents(parseCents(adjustmentAmount))}</span></div>
-                <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                {explanation?.expected_breakdown?.available ? <>
+                  <div className="detail-row"><span className="detail-label">Expected amount after depreciation and deductibles</span><span className="detail-value">{formatCents(parseCents(explanation.expected_amount))}</span></div>
+                  <div className="detail-row"><span className="detail-label">After sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
+                  <div className="detail-row"><span className="detail-label">Investigator adjustment{reason.trim() ? `: ${reason.trim()}` : ''}</span><span className="detail-value">{formatCents(parseCents(adjustmentAmount))}</span></div>
+                  <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                  <p className="text-muted">Reviewed source: {formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')} {formatAmount(sourceAmount)}</p>
+                </> : <>
+                  <div className="detail-row"><span className="detail-label">{formatDocument(selectedAmountSource?.doc_type || 'repair_estimate')}</span><span className="detail-value">{formatAmount(sourceAmount)}</span></div>
+                  <div className="detail-row"><span className="detail-label">Policy deductible</span><span className="detail-value">− {formatCents(parseCents(review.policy_money.deductible))}</span></div>
+                  <div className="detail-row"><span className="detail-label">After deductible</span><span className="detail-value">{formatCents(preview.afterDeductible)}</span></div>
+                  <div className="detail-row"><span className="detail-label">Sum insured cap</span><span className="detail-value">{formatCents(preview.capped)} (cap {formatCents(parseCents(review.policy_money.sum_insured))})</span></div>
+                  <div className="detail-row"><span className="detail-label">Investigator adjustment{reason.trim() ? `: ${reason.trim()}` : ''}</span><span className="detail-value">{parseCents(adjustmentAmount) === null ? '—' : formatCents(parseCents(adjustmentAmount))}</span></div>
+                  <div className="detail-row"><strong>Calculated approved amount</strong><strong>{formatCents(preview.approved)}</strong></div>
+                </>}
               </div>}
               <label className="reason-label">Approved amount (required)
                 <input inputMode="decimal" value={approvedAmount} onChange={event => setApprovedAmount(event.target.value)} placeholder="Enter the approved amount" />

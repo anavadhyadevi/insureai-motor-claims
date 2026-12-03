@@ -5,12 +5,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from backend.database import get_db
 from backend.models import AuditLog, Claim, ClaimDocument, CoverageResult, Decision, FraudResult, Notification, Recommendation, User
-from backend.schemas import DecisionInput
+from backend.schemas import DecisionInput, ExpectedAmountInput
 from backend.security import require_roles
 from backend.security_log import log_security_event
 from backend.services.audit import record
 from backend.services.fraud import risk_level
 from backend.services.approval import calculate_approval, extracted_amount, money, money_text
+from backend.services.expected_amount import amount_snapshot, comparison_sentence, resolve_schedule_rates
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
@@ -44,7 +45,13 @@ def _build_approval_snapshot(claim: Claim, payload: DecisionInput, db: Session):
 
     if sum_insured < Decimal("0.00") or deductible < Decimal("0.00"):
         raise HTTPException(422, "Policy deductible and sum insured must be valid non-negative amounts.")
-    calculation = calculate_approval(source_amount, deductible, sum_insured, adjustment)
+    expected_snapshot = claim.expected_breakdown if isinstance(claim.expected_breakdown, dict) else None
+    expected_amount = None
+    if (claim.expected_amount is not None and expected_snapshot
+            and expected_snapshot.get("available") is True):
+        expected_amount = money(claim.expected_amount)
+    calculation = calculate_approval(source_amount, deductible, sum_insured, adjustment,
+                                     expected_amount=expected_amount)
     if entered_amount != calculation["approved_amount"]:
         raise HTTPException(422, f"Approved amount must match the breakdown: {money_text(calculation['approved_amount'])}.")
     if (entered_amount != claimed_amount or adjustment != Decimal("0.00")) and not (payload.reason and payload.reason.strip()):
@@ -57,7 +64,11 @@ def _build_approval_snapshot(claim: Claim, payload: DecisionInput, db: Session):
         "source_document_id": source_document.document_id,
         "source_document_type": source_document.doc_type,
         "extracted_source_amount": money_text(originally_extracted) if originally_extracted is not None else None,
-        **{key: money_text(value) for key, value in calculation.items()},
+        **{key: money_text(value) for key, value in calculation.items() if isinstance(value, Decimal)},
+        "uses_expected_amount": calculation["uses_expected_amount"],
+        "expected_amount": (money_text(expected_amount) if expected_amount is not None else None),
+        "depreciation_note": (None if expected_amount is not None else
+                              "No depreciation applied: save an expected amount snapshot first"),
         "adjustment_reason": payload.reason.strip() if adjustment != Decimal("0.00") and payload.reason else None,
     }
     return entered_amount, snapshot
@@ -157,6 +168,66 @@ def get_recommendation(claim_id: int, user: User = Depends(require_roles("invest
             "policy_money": {"deductible": money_text(claim.policy.deductible),
                              "sum_insured": money_text(claim.policy.sum_insured)},
             **DOCUMENT_CONTENTS_NOT_VERIFIED}
+
+
+def _expected_payload(claim):
+    snapshot = claim.expected_breakdown
+    return {"expected_amount": str(claim.expected_amount) if claim.expected_amount is not None else None,
+            "expected_breakdown": snapshot,
+            "comparisons": {
+                "claimed": comparison_sentence(claim.expected_amount, claim.claimed_amount, "claimed"),
+                "approved": comparison_sentence(claim.expected_amount, claim.approved_amount, "approved"),
+            }}
+
+
+@router.get("/{claim_id}/expected-amount")
+def get_expected_amount(claim_id: int, _user: User = Depends(require_roles("investigator", "admin")), db: Session = Depends(get_db)):
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "Claim not found")
+    return _expected_payload(claim)
+
+
+@router.post("/{claim_id}/expected-amount")
+def save_expected_amount(claim_id: int, payload: ExpectedAmountInput,
+                         _user: User = Depends(require_roles("investigator", "admin")), db: Session = Depends(get_db)):
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(404, "Claim not found")
+    if claim.status not in DECIDABLE_STATUSES:
+        raise HTTPException(409, "Expected amount is read-only after a final decision.")
+    doc = db.get(ClaimDocument, payload.source_document_id)
+    if doc is None or doc.claim_id != claim_id or doc.doc_type not in {"invoice", "repair_estimate"}:
+        raise HTTPException(422, "Select this claim's invoice or repair estimate as the source document.")
+    rates = {}
+    schedule = claim.policy.depreciation_schedule_key
+    age = claim.incident_date.year - claim.policy.vehicle_registration_year if claim.policy.vehicle_registration_year else -1
+    try:
+        schedule, rates, used_default_schedule = resolve_schedule_rates(db, schedule, age)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    snapshot = amount_snapshot(
+        amounts={"metal": payload.metal_amount, "rubber_plastic": payload.rubber_plastic_amount,
+                 "glass": payload.glass_amount, "fibreglass": payload.fibreglass_amount,
+                 "labour": payload.labour_amount},
+        registration_year=claim.policy.vehicle_registration_year, incident_date=claim.incident_date,
+        schedule_key=schedule, rates=rates, zero_depreciation=claim.policy.zero_depreciation,
+        compulsory_deductible=claim.policy.deductible, voluntary_deductible=claim.policy.voluntary_deductible,
+        voluntary_deductible_amount=claim.policy.voluntary_deductible_amount or 0,
+        sum_insured=claim.policy.sum_insured, source_document_id=doc.document_id,
+        used_default_schedule=used_default_schedule)
+    if snapshot.get("available"):
+        claim.expected_amount = Decimal(snapshot["expected_amount"])
+        snapshot["comparisons"] = {
+            "claimed": comparison_sentence(claim.expected_amount, claim.claimed_amount, "claimed"),
+            "approved": comparison_sentence(claim.expected_amount, claim.approved_amount, "approved"),
+        }
+        claim.expected_breakdown = snapshot
+    else:
+        claim.expected_amount = None
+        claim.expected_breakdown = snapshot
+    db.commit()
+    return _expected_payload(claim)
 
 
 @router.post("/{claim_id}/decision")

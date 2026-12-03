@@ -77,8 +77,19 @@ function ApprovalBreakdown({ breakdown, approvedAmount, colors }) {
   if (!breakdown) {
     return <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Breakdown unavailable for this decision</Text>;
   }
+  if (breakdown.expected_amount !== null && breakdown.expected_amount !== undefined) {
+    return <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
+      <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Approved amount breakdown</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Expected amount after depreciation and deductibles: {formatMoney(breakdown.expected_amount)}</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>After sum insured cap: {formatMoney(breakdown.capped_amount)} (limit {formatMoney(breakdown.sum_insured)})</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Investigator adjustment{breakdown.adjustment_reason ? `: ${breakdown.adjustment_reason}` : ''}: {formatMoney(breakdown.adjustment_amount)}</Text>
+      <Text style={[styles.detailLine, styles.approvalBreakdownTotal, { color: colors.text }]}>Approved amount: {formatMoney(approvedAmount || breakdown.approved_amount)}</Text>
+      <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Reviewed source: {DOCUMENT_NAMES[breakdown.source_document_type] || 'Estimate or invoice'} {formatMoney(breakdown.source_amount)}</Text>
+    </View>;
+  }
   return <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
     <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Approved amount breakdown</Text>
+    <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{breakdown.depreciation_note || 'No depreciation applied: save an expected amount snapshot first'}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{DOCUMENT_NAMES[breakdown.source_document_type] || 'Estimate or invoice'}: {formatMoney(breakdown.source_amount)}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Policy deductible: − {formatMoney(breakdown.deductible)}</Text>
     <Text style={[styles.detailLine, { color: colors.textSecondary }]}>After deductible: {formatMoney(breakdown.amount_after_deductible)}</Text>
@@ -256,6 +267,16 @@ export default function ClaimDetailsScreen({ route, navigation }) {
               breakdown={explanation.decision.approval_breakdown}
               approvedAmount={explanation.decision.approved_amount}
               colors={colors} /> : null}
+            {explanation.decision.expected_breakdown?.available ? <View style={[styles.approvalBreakdown, { borderColor: colors.borderLight }]}>
+              <Text style={[styles.detailLine, styles.approvalBreakdownTitle, { color: colors.text }]}>Expected amount breakdown</Text>
+              {explanation.decision.expected_breakdown.used_default_schedule ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Using default IRDAI tariff schedule</Text> : null}
+              {explanation.decision.expected_breakdown.schedule_key === 'irda-motor-tariff' ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Rates follow the IRDAI motor tariff schedule but are not yet verified against this policy&apos;s wording.</Text> : null}
+              {explanation.decision.expected_breakdown.illustrative ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Illustrative only—depreciation rates are unverified.</Text> : null}
+              {explanation.decision.expected_breakdown.lines.map((line) => <Text key={line.category} style={[styles.detailLine, { color: colors.textSecondary }]}>{line.sentence}{line.verified ? '' : ' (Pending verification)'}</Text>)}
+              <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Labour ₹{explanation.decision.expected_breakdown.labour} (no depreciation)</Text>
+              <Text style={[styles.detailLine, { color: colors.text, fontFamily: Fonts.semibold }]}>Expected amount: {formatMoney(explanation.decision.expected_amount)}</Text>
+              {Object.values(explanation.decision.expected_comparisons || {}).filter(Boolean).map((sentence, index) => <Text key={`expected-compare-${index}`} style={[styles.detailLine, { color: colors.textSecondary }]}>{sentence}</Text>)}
+            </View> : explanation.decision.expected_breakdown ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{`Expected amount unavailable: ${explanation.decision.expected_breakdown.reason}`}</Text> : null}
             <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How the system assessed your claim</Text>
             {explanation.system_assessment?.length
               ? explanation.system_assessment.map((item, index) => <Text key={`assessment-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>• {item}</Text>)

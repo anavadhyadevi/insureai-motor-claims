@@ -23,6 +23,7 @@ from backend.config import settings
 from backend.database import (Base, engine, ensure_claim_document_metadata_columns,
                               ensure_user_phone_column, ensure_session_tables,
                               ensure_claim_approval_columns, get_db)
+from backend.database import ensure_expected_amount_schema
 from backend import models  # noqa: F401
 from backend.models import AuditLog, Claim, Policy, User
 from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review, user_documents
@@ -39,6 +40,7 @@ ensure_claim_document_metadata_columns()
 ensure_user_phone_column()
 ensure_session_tables()
 ensure_claim_approval_columns()
+ensure_expected_amount_schema()
 app = FastAPI(title="InsureAI Motor Claims API", version="1.0.0")
 
 
