@@ -10,12 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import ClaimDocument, DamageFinding, User
+from backend.models import ClaimDocument, DamageFinding, Recommendation, User
 from backend.security import current_user, owned_claim
 from backend.services.extraction import extract_fields
 from backend.services.storage import ALLOWED_TYPES, resolve_private_path, save_upload
 from backend.services.vision import analyse
 from backend.services.privacy import claimant_findings
+from backend.services.audit import record
+from backend.services.fraud import find_photo_duplicate_matches
 
 router = APIRouter(prefix="/api/claims", tags=["documents"])
 
@@ -24,6 +26,12 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
     if doc_type not in ALLOWED_TYPES:
         raise HTTPException(422, "Unsupported doc_type")
     claim = owned_claim(claim_id, user, db)
+    # Preserve first-filing uploads before the existing /submit assessment runs.
+    initial_submission = claim.status == "Submitted" and db.scalar(
+        select(Recommendation.recommendation_id).where(Recommendation.claim_id == claim_id).limit(1)
+    ) is None
+    if claim.status != "Documents requested" and not initial_submission:
+        raise HTTPException(409, "Documents can only be added when documents are requested.")
     path = await save_upload(claim_id, file)
     digest = None
     if doc_type == "photo":
@@ -41,6 +49,13 @@ async def _upload(claim_id: int, doc_type: str, file: UploadFile, user: User, db
                              image_hash=digest,
                              extracted_fields=extraction)
     db.add(document); db.flush()
+    if user.role == "claimant":
+        record(db, claim, "claimant", str(user.user_id), "claimant_evidence_added",
+               {"document_id": document.document_id, "doc_type": doc_type})
+        if doc_type == "photo" and claim.status == "Documents requested":
+            matches = find_photo_duplicate_matches(db, claim_id, [document])
+            record(db, claim, "system", "photo-duplicate-check", "photo_duplicate_check",
+                   {"phase": "upload", "checked_photo_ids": [document.document_id], "matches": matches})
     if doc_type == "photo":
         result = analyse(image)
         for finding in result.get("findings", []):

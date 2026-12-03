@@ -36,6 +36,7 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
     coverage_rows = [{"coverage_status": c.coverage_status, "explanation": c.explanation,
                       "clause_ref": c.clause_ref} for c in coverage]
     finding_rows = [{"finding_id": f.finding_id, "part": f.part, "damage_type": f.damage_type,
+                     "document_id": f.document_id,
                      "severity": f.severity, "damage_status": f.damage_status,
                      "needs_review": f.needs_review, "confidence": f.confidence} for f in findings]
     if user.role == "claimant":

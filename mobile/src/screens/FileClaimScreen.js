@@ -81,7 +81,7 @@ function SelectField({ label, value, options, onSelect, colors }) {
 export default function FileClaimScreen({ navigation }) {
   const { t } = useI18n();
   const { colors } = useTheme();
-  const { user, policies, refreshNotifications, refreshClaims } = useAuth();
+  const { user, policies, claims, refreshNotifications, refreshClaims } = useAuth();
   const [form, setForm] = useState(initialForm);
   const [photos, setPhotos] = useState([]);
   const [documents, setDocuments] = useState({});
@@ -102,6 +102,7 @@ export default function FileClaimScreen({ navigation }) {
   const pristineForm = useRef(initialForm);
 
   const selectedPolicy = policies.find((policy) => policy.policy_id === selectedPolicyId) || policies[0];
+  const activeClaim = claims.find((claim) => !['Approved', 'Rejected'].includes(claim.status));
 
   const set = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const localDateString = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -267,6 +268,14 @@ export default function FileClaimScreen({ navigation }) {
       await refreshNotifications();
       setSubmitted(true);
     } catch (error) {
+      if (error.status === 409) {
+        const actions = activeClaim
+          ? [{ text: 'View claim', onPress: () => navigation.navigate('ClaimDetails', { claimId: activeClaim.claim_id }) },
+            { text: 'My claims', onPress: () => navigation.navigate('MyClaims') }]
+          : [{ text: 'My claims', onPress: () => navigation.navigate('MyClaims') }];
+        Alert.alert('Continue your active claim', error.message, actions);
+        return;
+      }
       const idMessage = currentClaimId ? ` Claim ${currentClaimId} was created; retry to continue its uploads.` : '';
       Alert.alert('Claim not fully submitted', `${error.message || 'Please try again.'}${idMessage}`);
     } finally {
@@ -311,6 +320,31 @@ export default function FileClaimScreen({ navigation }) {
               <Text style={styles.goBackText}>View this claim</Text>
             </TouchableOpacity>
           )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (activeClaim) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
+        <View style={styles.successContainer}>
+          <View style={styles.successIconWrap}>
+            <Ionicons name="documents-outline" size={64} color={Colors.secondary} />
+          </View>
+          <Text style={[styles.successTitle, { color: colors.text }]}>Continue your active claim</Text>
+          <Text style={[styles.successSubtitle, { color: colors.textSecondary }]}>
+            Claim #{activeClaim.claim_id} is {activeClaim.status}. Open it to see updates and continue if documents were requested.
+          </Text>
+          <TouchableOpacity style={styles.submitBtn} onPress={() => navigation.navigate('ClaimDetails', { claimId: activeClaim.claim_id })}>
+            <Text style={styles.submitBtnText}>Continue claim #{activeClaim.claim_id}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('MyClaims')} style={{ marginTop: Spacing.md }}>
+            <Text style={[styles.photoBtnLabel, { color: colors.textSecondary }]}>View My Claims</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: Spacing.md }}>
+            <Text style={[styles.photoBtnLabel, { color: colors.textSecondary }]}>Go back</Text>
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     );

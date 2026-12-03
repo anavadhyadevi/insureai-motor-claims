@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Image, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,9 @@ import { getClaimDocumentImageSource, getClaimExplanation, getClaimTimeline } fr
 import { getFindingBoxRect, getOrientedImageSize } from '../data/claimFindingOverlay';
 import { useAuth } from '../data/authStore';
 import { useTheme } from '../data/themeStore';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { getClaim, resubmitClaim, updateClaim, uploadDocument, uploadPhoto } from '../data/apiClient';
 
 function displayStatus(finding) {
   if (finding.damage_status === 'confirmed') return 'Confirmed';
@@ -194,14 +197,22 @@ export default function ClaimDetailsScreen({ route, navigation }) {
   const [photoSourcesLoaded, setPhotoSourcesLoaded] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [claimRecord, setClaimRecord] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [incidentDescription, setIncidentDescription] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
+  const [addedEvidenceCount, setAddedEvidenceCount] = useState(0);
+  const [editError, setEditError] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([getClaimExplanation(claimId), getClaimTimeline(claimId), refreshNotifications()])
-      .then(([report, events]) => {
+    Promise.all([getClaimExplanation(claimId), getClaimTimeline(claimId), refreshNotifications(), getClaim(claimId)])
+      .then(([report, events, , claim]) => {
         if (active) {
           setExplanation(report);
           setTimeline(events);
+          setClaimRecord(claim);
           setPhotoSources({});
           setPhotoSourcesLoaded(false);
           const documentIds = Object.keys(groupPhotoFindings(report?.findings || []));
@@ -236,7 +247,81 @@ export default function ClaimDetailsScreen({ route, navigation }) {
     : [];
   const hasFinalDecision = ['Approved', 'Rejected', 'Documents requested']
     .includes(explanation?.decision?.outcome);
+  const documentsRequested = explanation?.decision?.outcome === 'Documents requested';
   const photoFindings = groupPhotoFindings(explanation?.findings || []);
+
+  const startEditing = () => {
+    setIncidentDescription(claimRecord?.incident_description || '');
+    setAddedEvidenceCount(0);
+    setEditError('');
+    setEditing(true);
+  };
+
+  const addDocument = async (docType) => {
+    const selected = await DocumentPicker.getDocumentAsync({
+      type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: false,
+    });
+    if (selected.canceled || !selected.assets?.[0]) return;
+    setUploadingEvidence(true);
+    setEditError('');
+    try {
+      await uploadDocument(claimId, docType, selected.assets[0]);
+      setAddedEvidenceCount((count) => count + 1);
+    } catch (uploadError) {
+      setEditError(uploadError.message || 'Unable to upload this document.');
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
+  const addPhotos = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setEditError('Allow photo library access to add claim photos.');
+      return;
+    }
+    const selected = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8,
+    });
+    if (selected.canceled || !selected.assets?.length) return;
+    setUploadingEvidence(true);
+    setEditError('');
+    try {
+      for (const asset of selected.assets) {
+        await uploadPhoto(claimId, asset);
+        setAddedEvidenceCount((count) => count + 1);
+      }
+    } catch (uploadError) {
+      setEditError(uploadError.message || 'Unable to upload these photos.');
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
+  const saveAndResubmit = async () => {
+    if (!incidentDescription.trim()) {
+      setEditError('Describe what happened before resubmitting.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError('');
+    try {
+      await updateClaim(claimId, { incident_description: incidentDescription.trim() });
+      await resubmitClaim(claimId);
+      const [report, events, claim] = await Promise.all([
+        getClaimExplanation(claimId), getClaimTimeline(claimId), getClaim(claimId),
+      ]);
+      setExplanation(report);
+      setTimeline(events);
+      setClaimRecord(claim);
+      setEditing(false);
+      setAddedEvidenceCount(0);
+    } catch (saveError) {
+      setEditError(saveError.message || 'Unable to resubmit this claim.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top']}>
@@ -263,6 +348,12 @@ export default function ClaimDetailsScreen({ route, navigation }) {
                 ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text>
                 : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No written reason was provided. The system&apos;s assessment is shown below.</Text>)
               : null}
+            {documentsRequested ? (
+              <TouchableOpacity style={styles.editResubmitButton} onPress={startEditing}>
+                <Ionicons name="create-outline" size={18} color={Colors.white} />
+                <Text style={styles.editResubmitText}>Edit and resubmit</Text>
+              </TouchableOpacity>
+            ) : null}
             {explanation.decision.outcome === 'Approved' ? <ApprovalBreakdown
               breakdown={explanation.decision.approval_breakdown}
               approvedAmount={explanation.decision.approved_amount}
@@ -361,6 +452,49 @@ export default function ClaimDetailsScreen({ route, navigation }) {
           )) : <Text style={[styles.body, { color: colors.textSecondary }]}>{loading ? 'Loading timeline…' : 'No timeline events yet.'}</Text>}
         </View>
       </ScrollView>
+
+      <Modal visible={editing} transparent animationType="slide" onRequestClose={() => setEditing(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.editModal, { backgroundColor: colors.card }]}>
+            <View style={styles.editHeader}>
+              <Text style={[styles.sectionTitle, { color: colors.text, marginBottom: 0 }]}>Edit and resubmit claim</Text>
+              <TouchableOpacity onPress={() => setEditing(false)}><Ionicons name="close" size={24} color={colors.text} /></TouchableOpacity>
+            </View>
+            <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Update the incident description or add documents and photos requested by the investigator.</Text>
+            <TextInput
+              style={[styles.descriptionInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              multiline
+              maxLength={2000}
+              value={incidentDescription}
+              onChangeText={setIncidentDescription}
+              placeholder="Describe what happened"
+              placeholderTextColor={colors.textLight}
+              textAlignVertical="top"
+            />
+            <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{incidentDescription.length}/2000 characters</Text>
+            <Text style={[styles.editSectionLabel, { color: colors.text }]}>Add documents</Text>
+            <View style={styles.evidenceButtons}>
+              {[
+                ['Claim form', 'claim_form'], ['FIR', 'fir'], ['RC', 'rc'],
+                ['Repair estimate', 'repair_estimate'], ['Invoice', 'invoice'],
+              ].map(([label, type]) => (
+                <TouchableOpacity key={type} style={[styles.evidenceButton, { borderColor: colors.border }]} onPress={() => addDocument(type)} disabled={uploadingEvidence}>
+                  <Text style={[styles.evidenceButtonText, { color: colors.text }]}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity style={[styles.evidenceButton, { borderColor: colors.border }]} onPress={addPhotos} disabled={uploadingEvidence}>
+                <Text style={[styles.evidenceButtonText, { color: colors.text }]}>Add photos</Text>
+              </TouchableOpacity>
+            </View>
+            {uploadingEvidence ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Uploading…</Text> : null}
+            {addedEvidenceCount > 0 ? <Text style={[styles.detailLine, { color: Colors.success }]}>{addedEvidenceCount} new item(s) uploaded</Text> : null}
+            {editError ? <Text style={[styles.detailLine, { color: Colors.error }]}>{editError}</Text> : null}
+            <TouchableOpacity style={[styles.editResubmitButton, (savingEdit || uploadingEvidence) && styles.disabledButton]} onPress={saveAndResubmit} disabled={savingEdit || uploadingEvidence}>
+              <Text style={styles.editResubmitText}>{savingEdit ? 'Resubmitting…' : 'Save and resubmit'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -389,4 +523,15 @@ const styles = StyleSheet.create({
   detailLine: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 2 },
   notificationRow: { marginBottom: Spacing.sm },
   timelineRow: { borderLeftWidth: 2, paddingLeft: Spacing.md, paddingVertical: Spacing.xs, marginBottom: Spacing.sm },
+  editResubmitButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, backgroundColor: Colors.primary, borderRadius: Radius.md, paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, marginTop: Spacing.md },
+  editResubmitText: { color: Colors.white, fontSize: FontSize.sm, fontFamily: Fonts.semibold },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  editModal: { maxHeight: '92%', borderTopLeftRadius: Radius.lg, borderTopRightRadius: Radius.lg, padding: Spacing.base },
+  editHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm },
+  descriptionInput: { minHeight: 100, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.sm, fontSize: FontSize.base, marginTop: Spacing.md },
+  editSectionLabel: { fontSize: FontSize.sm, fontFamily: Fonts.semibold, marginTop: Spacing.md, marginBottom: Spacing.xs },
+  evidenceButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  evidenceButton: { borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.sm },
+  evidenceButtonText: { fontSize: FontSize.xs, fontFamily: Fonts.medium },
+  disabledButton: { opacity: 0.55 },
 });

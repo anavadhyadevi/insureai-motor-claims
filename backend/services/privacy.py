@@ -136,6 +136,8 @@ def claimant_timeline(rows: list[dict]) -> list[dict]:
         details = row.get("details") or {}
         if action == "fraud_model_assessment":
             continue
+        if action == "photo_duplicate_check":
+            continue
         if action == "claim_submitted":
             label, actor = "Claim submitted", "claimant"
         elif action == "recommendation_created":
@@ -155,6 +157,12 @@ def claimant_timeline(rows: list[dict]) -> list[dict]:
             label, actor = "Investigator decision", "investigator"
         elif action == "ai_auto_approved":
             label, actor = "Claim approved", "claim"
+        elif action == "claimant_resubmitted":
+            label, actor = "Claim resubmitted", "claimant"
+        elif action == "claimant_claim_edited":
+            label, actor = "Claim details updated", "claimant"
+        elif action == "claimant_evidence_added":
+            label, actor = "Document or photo added", "claimant"
         else:
             label, actor = "Claim updated", "claim"
         safe_rows.append({"action": label, "actor_type": actor, "actor": None,
