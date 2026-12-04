@@ -63,7 +63,7 @@ function NotificationPanel({ open, onClose, cases, onSelect }) {
             <span className={`notif-panel-dot ${item.is_priority ? 'recent-priority' : 'recent-standard'}`} />
             <span className="notif-panel-text">
               <span className="notif-panel-title">Claim #{item.claim_id}</span>
-              <span className="notif-panel-desc">{item.status} · {item.risk_level || 'Unknown'} risk</span>
+              <span className="notif-panel-desc">{item.status}{item.risk_level ? ` · ${item.risk_level} risk` : ''}</span>
               <span className="notif-panel-time">{item.vehicle_number}</span>
             </span>
           </div>
@@ -114,7 +114,15 @@ export default function App() {
     if (!session) return;
     try {
       const summary = await apiRequest('/api/review/summary');
-      setRecentCases(summary.recent_cases || []);
+      const cases = await Promise.all((summary.recent_cases || []).map(async item => {
+        try {
+          const review = await apiRequest(`/api/review/${item.claim_id}/decision`);
+          return { ...item, risk_level: review.risk_level || null };
+        } catch {
+          return { ...item, risk_level: null };
+        }
+      }));
+      setRecentCases(cases);
     } catch { /* The notification panel can stay empty if summary data is unavailable. */ }
   }, [session]);
 

@@ -207,6 +207,10 @@ export default function ClaimDetail({ token }) {
   useEffect(() => { loadClaim(); }, [loadClaim]);
 
   async function decide(decision) {
+    if (/\b(?:fraud\w*|risk\w*|duplicate\w*|suspicious\w*)\b/i.test(reason)) {
+      setError('This reason is shown to the claimant. Please rewrite it without fraud, risk, duplicate, or suspicious wording.');
+      return;
+    }
     const route = review?.route || explanation?.recommendation?.route;
     const recommendedDecision = route === 'proceed' ? 'approve' : route === 'request_documents' ? 'request_documents' : null;
     const selectedDocument = availableAmountSources(explanation?.extracted_documents || [])
@@ -295,6 +299,13 @@ export default function ClaimDetail({ token }) {
   const findingsByPhoto = groupFindingsByPhoto(explanation?.findings || [], documentFiles);
   const extractedDocuments = explanation?.extracted_documents || [];
   const recommendation = review || explanation?.recommendation;
+  const recommendationEvents = timeline.filter(event => event.action === 'recommendation_created');
+  const resubmissionEvents = timeline.filter(event => event.action === 'claimant_resubmitted');
+  const latestRecommendationEvent = recommendationEvents[recommendationEvents.length - 1];
+  const latestResubmissionEvent = resubmissionEvents[resubmissionEvents.length - 1];
+  const resubmissionAfterRecommendation = latestRecommendationEvent && latestResubmissionEvent
+    && new Date(latestResubmissionEvent.logged_at).getTime() > new Date(latestRecommendationEvent.logged_at).getTime()
+    ? latestResubmissionEvent : null;
   const score = review?.score_percent ?? (review?.fraud_score == null ? null : review.fraud_score * 100);
   const isFinalDecision = claim.status === 'Approved' || claim.status === 'Rejected';
   const amountSources = availableAmountSources(extractedDocuments);
@@ -378,8 +389,8 @@ export default function ClaimDetail({ token }) {
             {timeline.length ? <div className="review-timeline">{timeline.map((event, index) => (
               <div className="review-timeline-item" key={`${event.logged_at}-${index}`}>
                 <span className="timeline-dot" />
-                <div><strong>{event.action.replaceAll('_', ' ')}</strong><span>{event.actor_type}{event.actor ? ` · ${event.actor}` : ''} · {display(event.logged_at)}</span>
-                  {event.details && Object.keys(event.details).length > 0 && <pre>{JSON.stringify(event.details, null, 2)}</pre>}
+                <div><strong>{event.summary || 'The claim record was updated.'}</strong><span>{event.actor_type}{event.actor ? ` · ${event.actor}` : ''} · {display(event.logged_at)}</span>
+                  {event.details && Object.keys(event.details).length > 0 && <details><summary>Technical details</summary><pre>{JSON.stringify(event.details, null, 2)}</pre></details>}
                 </div>
               </div>
             ))}</div> : <p className="text-muted">No timeline events are available.</p>}
@@ -401,6 +412,7 @@ export default function ClaimDetail({ token }) {
             {recommendation ? <>
               <div className="recommendation-route">{recommendation.route.replaceAll('_', ' ')}</div>
               <p className="recommendation-reasoning">{recommendation.reasoning || 'No reasoning was provided.'}</p>
+              {resubmissionAfterRecommendation && <p className="text-muted">Assessment from the first submission; the claim was resubmitted on {display(resubmissionAfterRecommendation.logged_at)}.</p>}
               {recommendation.evidence?.length > 0 && <ul className="evidence-list">{recommendation.evidence.map((item, index) => <li key={index}>{item.reason || JSON.stringify(item)}</li>)}</ul>}
             </> : <p className="text-muted">No AI recommendation is available. A decision cannot be submitted until a recommendation exists.</p>}
           </DetailCard>
@@ -414,25 +426,32 @@ export default function ClaimDetail({ token }) {
           </DetailCard>
 
           <DetailCard title="Explainability (XAI)">
-            {explanation?.counterfactuals?.length > 0 ? (
-              <div className="xai-section">
-                <p className="xai-subtitle">What would change the outcome?</p>
-                {explanation.counterfactuals.map((cf, i) => (
-                  <div className="xai-item" key={i}>
-                    <span className="xai-factor">{cf.factor?.replaceAll('_', ' ') || `Factor ${i + 1}`}</span>
-                    <span className="xai-change">{cf.original} → {cf.changed}</span>
-                    <span className={`xai-impact ${cf.flips_decision ? 'xai-flips' : ''}`}>{cf.flips_decision ? 'Would flip decision' : 'No impact on decision'}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="xai-section">
-                {recommendation?.evidence?.length > 0 ? <>
-                  <p className="xai-subtitle">Key factors in this decision</p>
-                  <ul className="evidence-list">{recommendation.evidence.map((item, i) => <li key={i}>{item.reason || JSON.stringify(item)}</li>)}</ul>
-                </> : <p className="text-muted">Counterfactual explanations will appear here once the XAI module is connected.</p>}
-              </div>
-            )}
+            {explanation?.readable_xai ? <div className="xai-section">
+              <p className="xai-subtitle">Checklist</p>
+              <p><strong>Documents</strong></p>
+              <p>Received: {explanation.readable_xai.documents.received.join(', ') || 'None recorded'}</p>
+              <p>Missing: {explanation.readable_xai.documents.missing.join(', ') || 'All required document types are present.'}</p>
+              <p><strong>Photo check</strong></p>
+              <p>{explanation.readable_xai.duplicate_check.state === 'similar_photo_found'
+                ? `A similar photo was found in claim #${explanation.readable_xai.duplicate_check.claim_id || 'unknown'}.`
+                : explanation.readable_xai.duplicate_check.state === 'no_similar_photo_found'
+                  ? 'No similar photo was found in the checks completed.' : 'No photo comparison has been recorded.'}</p>
+              <p><strong>Damage findings</strong></p>
+              <p>{explanation.readable_xai.damage_finding_summary}</p>
+              {explanation.readable_xai.damage_findings_by_photo.length > 0 && <details className="xai-findings-details">
+                <summary>Show findings by source photo</summary>
+                {explanation.readable_xai.damage_findings_by_photo.map((group, index) => <div className="document-extraction" key={`${group.document_id ?? 'unknown'}-${index}`}>
+                  <h4>{group.filename}</h4>
+                  <p className="text-muted">{group.uploaded_at ? `Uploaded ${display(group.uploaded_at)}` : 'Upload time unavailable'}</p>
+                  {group.findings.map((finding, findingIndex) => <p key={`${finding.finding_id ?? 'finding'}-${findingIndex}`}>{finding.sentence}</p>)}
+                </div>)}
+              </details>}
+              <p><strong>Automated review signal</strong></p>
+              <p>{explanation.readable_xai.fraud_signal.text}</p>
+              <p className="text-muted">{explanation.readable_xai.fraud_signal.caption}</p>
+              <p><strong>Start here</strong></p><p>{explanation.readable_xai.start_here}</p>
+              <p className="xai-subtitle">What would change this?</p><p>{explanation.readable_xai.what_would_change}</p>
+            </div> : <p className="text-muted">Explanation checklist is unavailable.</p>}
           </DetailCard>
 
           {recommendation && !isFinalDecision && <DetailCard title="Investigator decision">
@@ -488,6 +507,7 @@ export default function ClaimDetail({ token }) {
             <label className="reason-label">Reason {reason.trim() ? '(provided)' : '(required for rejection, amount difference, adjustment, or recommendation override)'}
               <textarea rows="4" value={reason} onChange={event => setReason(event.target.value)} placeholder="Write the reason for your decision…" />
             </label>
+            <p className="text-muted">This reason is shown to the claimant.</p>
             <div className="decision-actions">
               <button className="btn btn-success" disabled={busy} onClick={() => decide('approve')}>Approve</button>
               <button className="btn btn-danger" disabled={busy} onClick={() => decide('reject')}>Reject</button>

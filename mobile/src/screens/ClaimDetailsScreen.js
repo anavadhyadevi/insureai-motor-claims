@@ -204,6 +204,7 @@ export default function ClaimDetailsScreen({ route, navigation }) {
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [addedEvidenceCount, setAddedEvidenceCount] = useState(0);
   const [editError, setEditError] = useState('');
+  const [glossaryTerm, setGlossaryTerm] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -340,13 +341,16 @@ export default function ClaimDetailsScreen({ route, navigation }) {
 
         {hasFinalDecision && (
           <View style={[styles.card, Shadow.sm, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Claim decision</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>What happened</Text>
             <Text style={[styles.body, { color: colors.text }]}>{explanation.decision.outcome}</Text>
             <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{explanation.decision.decided_by} · {formatDate(explanation.decision.decided_at)}</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>Why</Text>
             {explanation.decision.decided_by === 'Claims investigator'
               ? (explanation.decision.reason?.trim()
                 ? <Text style={[styles.body, { color: colors.text, marginTop: Spacing.sm }]}>{explanation.decision.reason}</Text>
-                : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No written reason was provided. The system&apos;s assessment is shown below.</Text>)
+                : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>{explanation.decision.outcome === 'Documents requested'
+                  ? 'The investigator requested more information to continue the review.'
+                  : 'The investigator recorded a decision for this claim.'}</Text>)
               : null}
             {documentsRequested ? (
               <TouchableOpacity style={styles.editResubmitButton} onPress={startEditing}>
@@ -368,17 +372,18 @@ export default function ClaimDetailsScreen({ route, navigation }) {
               <Text style={[styles.detailLine, { color: colors.text, fontFamily: Fonts.semibold }]}>Expected amount: {formatMoney(explanation.decision.expected_amount)}</Text>
               {Object.values(explanation.decision.expected_comparisons || {}).filter(Boolean).map((sentence, index) => <Text key={`expected-compare-${index}`} style={[styles.detailLine, { color: colors.textSecondary }]}>{sentence}</Text>)}
             </View> : explanation.decision.expected_breakdown ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{`Expected amount unavailable: ${explanation.decision.expected_breakdown.reason}`}</Text> : null}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How the system assessed your claim</Text>
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>How sure we are</Text>
             {explanation.system_assessment?.length
               ? explanation.system_assessment.map((item, index) => <Text key={`assessment-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>• {item}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No additional system assessment is available.</Text>}
-            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>What we looked at</Text>
             {explanation.findings?.length
               ? explanation.findings.map((finding) => <Text key={`decision-finding-${finding.finding_id}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>{finding.part || 'Vehicle part'} · {finding.damage_type || 'Damage'} · {displayStatus(finding)}</Text>)
               : <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>No damage findings are available.</Text>}
             {explanation.documents?.received?.length ? <Text style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Documents received: {formatDocuments(explanation.documents.received)}</Text> : null}
             {explanation.documents?.missing?.length ? <Text style={[styles.detailLine, { color: colors.textSecondary }]}>Documents missing: {formatDocuments(explanation.documents.missing)}</Text> : null}
-            {explanation.next_steps?.map((step, index) => <Text key={`next-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>Next step: {humanizeDocumentNames(step)}</Text>)}
+            <Text style={[styles.detailLine, { color: colors.text, marginTop: Spacing.md, fontFamily: Fonts.semibold }]}>What you can do next</Text>
+            {explanation.next_steps?.map((step, index) => <Text key={`next-${index}`} style={[styles.detailLine, { color: colors.textSecondary, marginTop: Spacing.sm }]}>{humanizeDocumentNames(step)}</Text>)}
+            {['Possible', 'Confirmed', 'Expected amount'].map((term) => <TouchableOpacity key={term} accessibilityRole="button" onPress={() => setGlossaryTerm(term)} style={{ paddingVertical: Spacing.xs }}><Text style={[styles.detailLine, { color: Colors.secondary }]}>{term} — tap to explain</Text></TouchableOpacity>)}
           </View>
         )}
 
@@ -494,6 +499,17 @@ export default function ClaimDetailsScreen({ route, navigation }) {
             </TouchableOpacity>
           </View>
         </View>
+      </Modal>
+      <Modal visible={Boolean(glossaryTerm)} transparent animationType="fade" onRequestClose={() => setGlossaryTerm(null)}>
+        <View style={styles.modalBackdrop}><View style={[styles.editModal, { backgroundColor: colors.card }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>{glossaryTerm}</Text>
+          <Text style={[styles.detailLine, { color: colors.textSecondary }]}>{glossaryTerm === 'Possible'
+            ? 'The photo check found a possible sign of damage; it needs another look.'
+            : glossaryTerm === 'Confirmed'
+              ? 'On our CarDD test photos, findings marked Confirmed were right about 8 in 10 times. These were test photos, not Indian claims, so this result may not apply to your claim.'
+              : 'An estimate from saved repair amounts and policy deductions. It is informational and may differ from the final approved amount.'}</Text>
+          <TouchableOpacity style={styles.editResubmitButton} onPress={() => setGlossaryTerm(null)}><Text style={styles.editResubmitText}>Close</Text></TouchableOpacity>
+        </View></View>
       </Modal>
     </SafeAreaView>
   );

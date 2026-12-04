@@ -128,6 +128,14 @@ def claimant_counterfactual(candidate: dict | None) -> str | None:
     return None
 
 
+def claimant_safe_reason(reason: str | None) -> str | None:
+    """Do not echo investigator free text containing internal signal terms."""
+    import re
+    if not isinstance(reason, str) or re.search(r"\b(?:fraud\w*|risk\w*|duplicate\w*|suspicious\w*)\b", reason, re.IGNORECASE):
+        return None
+    return reason
+
+
 def claimant_timeline(rows: list[dict]) -> list[dict]:
     safe_rows = []
     recommendation_seen = False

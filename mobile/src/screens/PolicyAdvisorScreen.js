@@ -17,7 +17,7 @@ const STEPS = [
     options: [
       { label: 'Brand new', value: 'new', icon: 'sparkles-outline', desc: 'Less than 1 year' },
       { label: '1 to 3 years', value: '1-3', icon: 'time-outline', desc: 'Relatively new' },
-      { label: '3 to 5 years', value: '3-5', icon: 'hourglass-outline', desc: 'Moderate age' },
+      { label: '3 to 5 years', value: '3-5', icon: 'hourglass-outline', desc: 'Medium age' },
       { label: 'Over 5 years', value: '5+', icon: 'calendar-outline', desc: 'Older vehicle' },
     ],
   },
@@ -161,7 +161,7 @@ export default function PolicyAdvisorScreen({ navigation }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [showResult, setShowResult] = useState(false);
-  const [showScoringDetails, setShowScoringDetails] = useState(false);
+  const [showScoringDetails, setShowScoringDetails] = useState(true);
 
   const currentStep = STEPS[step];
   const progress = (step + 1) / (STEPS.length + 1);
@@ -237,14 +237,17 @@ export default function PolicyAdvisorScreen({ navigation }) {
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showScoringDetails }}
                 >
-                  <Text style={[styles.addOnReason, { color: colors.textSecondary, marginRight: Spacing.xs }]}>For reviewers: how was this calculated?</Text>
+                  <Text style={[styles.addOnReason, { color: colors.textSecondary, marginRight: Spacing.xs }]}>How each answer contributes</Text>
                   <Ionicons name={showScoringDetails ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
                 {showScoringDetails && (
                   <View>
-                    <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Points by answer (Comprehensive / Third-Party Only):</Text>
-                    {winningContributions.map((item, index) => (
-                      <Text key={item.key} style={[styles.addOnReason, { color: colors.textSecondary }]}>{item.label}: {item.answer} (+{rec.scoring.contributions.Comprehensive[index].points} / +{rec.scoring.contributions['Third-Party Only'][index].points})</Text>
+                    <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Points by answer (hand-set quiz guidance, not a coverage guarantee):</Text>
+                    {rec.scoring.contributions.Comprehensive.map((item, index) => (
+                      <View key={item.key} style={{ marginTop: Spacing.xs }}>
+                        <Text style={[styles.addOnReason, { color: colors.textSecondary }]}>{item.label}: {item.answer}</Text>
+                        <Text style={[styles.addOnReason, { color: colors.textSecondary }]}>Comprehensive: +{item.points} points · Third-Party Only: +{rec.scoring.contributions['Third-Party Only'][index].points} points</Text>
+                      </View>
                     ))}
                     <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>Scores: Comprehensive {rec.scoring.scores.Comprehensive}; Third-Party Only {rec.scoring.scores['Third-Party Only']}.</Text>
                     <Text style={[styles.addOnReason, { color: colors.textSecondary, marginTop: Spacing.xs }]}>{rec.scoring.alternative} scored {rec.scoring.pointGap} points lower.</Text>
