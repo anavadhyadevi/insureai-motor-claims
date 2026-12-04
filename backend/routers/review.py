@@ -12,6 +12,7 @@ from backend.services.audit import record
 from backend.services.fraud import risk_level
 from backend.services.approval import calculate_approval, extracted_amount, money, money_text
 from backend.services.expected_amount import amount_snapshot, comparison_sentence, resolve_schedule_rates
+from backend.services.readable_xai import contains_blocked_reason_terms
 
 router = APIRouter(prefix="/api/review", tags=["review"])
 
@@ -246,6 +247,8 @@ def decide(claim_id: int, payload: DecisionInput, user: User = Depends(require_r
     override = recommended_decision is not None and payload.decision != recommended_decision
     if payload.decision == "reject" and not (payload.reason and payload.reason.strip()):
         raise HTTPException(422, "A written reason is required when rejecting a claim; the claimant will see it.")
+    if payload.reason and contains_blocked_reason_terms(payload.reason):
+        raise HTTPException(422, "This reason is shown to the claimant. Please rewrite it without internal review terms.")
     if override and not (payload.reason and payload.reason.strip()):
         raise HTTPException(422, "A reason is required when overriding the AI recommendation")
     approval_snapshot = None

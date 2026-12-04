@@ -10,13 +10,14 @@ from backend.models import AuditLog, ClaimDocument, CoverageResult, DamageFindin
 from backend.security import current_user, owned_claim
 from backend.services.privacy import (
     claimant_counterfactual, claimant_findings_with_geometry, claimant_recommendation, claimant_system_assessment,
-    claimant_timeline, COVERAGE_TEXT,
+    claimant_timeline, COVERAGE_TEXT, claimant_safe_reason,
 )
 from backend.services.decision import REQUIRED
 from backend.services.claim_xai import find_claim_counterfactual
 from backend.services.extraction import normalize_extracted_fields
 from backend.services.approval import money_text
 from backend.services.expected_amount import comparison_sentence
+from backend.services.readable_xai import build_investigator_checklist, format_audit_event
 
 router = APIRouter(prefix="/api/claims", tags=["claim evidence"])
 
@@ -59,7 +60,7 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
             "outcome": claim.status,
             "decided_by": "Claims investigator" if decision else "Claims processing",
             "decided_at": decision.decided_at if decision else claim.updated_at,
-            "reason": decision.reason if decision else None,
+            "reason": claimant_safe_reason(decision.reason) if decision else None,
             "approved_amount": money_text(claim.approved_amount) if claim.approved_amount is not None else None,
             "approval_breakdown": claim.approval_breakdown,
         }
@@ -105,6 +106,14 @@ def explanation(claim_id: int, user: User = Depends(current_user), db: Session =
             "doc_type": document.doc_type,
             "extracted_fields": normalize_extracted_fields(document.extracted_fields),
         } for document in documents]
+        fraud = db.scalar(select(FraudResult).where(FraudResult.claim_id == claim_id)
+                          .order_by(FraudResult.checked_at.desc(), FraudResult.result_id.desc()))
+        latest_coverage = coverage[-1] if coverage else None
+        audit_rows = [{"action": row.action, "details": row.details or {}} for row in
+                      db.scalars(select(AuditLog).where(AuditLog.claim_id == claim_id).order_by(AuditLog.logged_at)).all()]
+        result["readable_xai"] = build_investigator_checklist(
+            claim, documents, findings, fraud, latest_coverage, rec, audit_rows,
+        )
         if claim.status in {"Approved", "Rejected"}:
             decision = db.scalar(select(Decision).where(Decision.claim_id == claim_id)
                                  .order_by(Decision.decided_at.desc()))
@@ -125,5 +134,8 @@ def timeline(claim_id: int, user: User = Depends(current_user), db: Session = De
     owned_claim(claim_id, user, db)
     rows = db.scalars(select(AuditLog).where(AuditLog.claim_id == claim_id).order_by(AuditLog.logged_at))
     events = [{"action": r.action, "actor_type": r.actor_type, "actor": r.actor,
-               "details": r.details, "logged_at": r.logged_at} for r in rows]
+               "details": r.details, "logged_at": r.logged_at, "claim_id": r.claim_id} for r in rows]
+    if user.role != "claimant":
+        for event in events:
+            event["summary"] = format_audit_event(event)
     return claimant_timeline(events) if user.role == "claimant" else events
