@@ -139,6 +139,7 @@ export default function ClaimDetail({ token }) {
   const [policy, setPolicy] = useState(null);
   const [explanation, setExplanation] = useState(null);
   const [review, setReview] = useState(null);
+  const [fraudModelExplanation, setFraudModelExplanation] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -155,11 +156,12 @@ export default function ClaimDetail({ token }) {
     setLoading(true);
     setError('');
     try {
-      const [claimResult, explanationResult, timelineResult, reviewResult] = await Promise.allSettled([
+      const [claimResult, explanationResult, timelineResult, reviewResult, modelExplanationResult] = await Promise.allSettled([
         apiRequest(`/api/claims/${id}`, token),
         apiRequest(`/api/claims/${id}/explanation`, token),
         apiRequest(`/api/claims/${id}/timeline`, token),
         apiRequest(`/api/review/${id}/decision`, token),
+        apiRequest(`/api/review/${id}/model-explanation`, token),
       ]);
       if (claimResult.status === 'rejected') throw claimResult.reason;
       if (explanationResult.status === 'rejected') throw explanationResult.reason;
@@ -185,6 +187,7 @@ export default function ClaimDetail({ token }) {
       }
       setTimeline(timelineResult.value);
       setReview(reviewResult.status === 'fulfilled' ? reviewResult.value : null);
+      setFraudModelExplanation(modelExplanationResult.status === 'fulfilled' ? modelExplanationResult.value : null);
       const amountSources = availableAmountSources(explanationResult.value.extracted_documents || []);
       const preferredSource = amountSources.find(document => document.doc_type === 'invoice' && extractedAmount(document))
         || amountSources.find(document => document.doc_type === 'repair_estimate' && extractedAmount(document))
@@ -423,6 +426,55 @@ export default function ClaimDetail({ token }) {
               <div className="fraud-risk">{review.risk_level || 'Risk level unavailable'}</div>
               {review.fraud_status === 'not run' && <p className="text-muted">The fraud assessment did not run.</p>}
             </> : <p className="text-muted">No reviewer fraud assessment is available for this claim.</p>}
+          </DetailCard>
+
+          <DetailCard title="Fraud model explanation (investigator only)">
+            {fraudModelExplanation ? <div className="xai-section">
+              <p>{fraudModelExplanation.main_view.headline}</p>
+              <p className="text-muted">{fraudModelExplanation.caption}</p>
+              <p className="xai-subtitle">Top factors</p>
+              {fraudModelExplanation.main_view.top_factors.length ? <ul className="evidence-list">
+                {fraudModelExplanation.main_view.top_factors.map(factor => <li key={factor.feature}>
+                  {factor.feature} {factor.effect}
+                </li>)}
+              </ul> : <p className="text-muted">No provided inputs are available as drivers.</p>}
+              <details>
+                <summary>Show technical details</summary>
+                <p><strong>Ensemble rank score:</strong> {fraudModelExplanation.ensemble.score.toFixed(3)}</p>
+                <p className="text-muted">{fraudModelExplanation.ensemble.description}</p>
+                <p className="xai-subtitle">Per-model contributions</p>
+                {fraudModelExplanation.models.map(model => <div className="document-extraction" key={model.model}>
+                  <h4>{model.model} · {model.status}</h4>
+                  {model.status !== 'unavailable' && <>
+                    <p className="text-muted">Base value + sum of all TreeSHAP contributions = raw model output.</p>
+                    <p className="text-muted">Base {model.base_value.toFixed(4)} → raw output {model.raw_output.toFixed(4)} (additivity residual {model.additivity_residual.toExponential(2)})</p>
+                    {model.note && <p className="text-muted">{model.note}</p>}
+                    {model.drivers.length ? <ul className="evidence-list">{model.drivers.map((driver, index) => <li key={`${driver.feature}-${index}`}>
+                      {driver.feature}: {driver.contribution > 0 ? '+' : ''}{driver.contribution.toFixed(4)} ({driver.direction})
+                    </li>)}</ul> : <p className="text-muted">No provided inputs are available as drivers.</p>}
+                  </>}
+                  {model.status === 'unavailable' && <p className="text-muted">{model.note}</p>}
+                </div>)}
+                <div className="document-extraction">
+                  <h4>Input availability</h4>
+                  <p><strong>Provided inputs</strong></p>
+                  {fraudModelExplanation.input_availability.provided.length
+                    ? <ul className="evidence-list">{fraudModelExplanation.input_availability.provided.map(input => <li key={input}>{input}: provided</li>)}</ul>
+                    : <p className="text-muted">None</p>}
+                  <p><strong>Not provided</strong></p>
+                  {fraudModelExplanation.input_availability.not_provided.length
+                    ? <ul className="evidence-list">{fraudModelExplanation.input_availability.not_provided.map(input => <li key={input}>{input}: not provided</li>)}</ul>
+                    : <p className="text-muted">None</p>}
+                </div>
+                <p className="xai-subtitle">One-input-at-a-time rescoring (hypothetical)</p>
+                {fraudModelExplanation.counterfactuals.length ? <ul className="evidence-list">
+                  {fraudModelExplanation.counterfactuals.map((scenario, index) => <li key={`${scenario.feature}-${index}`}>
+                    {scenario.feature} changed to {scenario.hypothetical_value}: ensemble rank score {scenario.ensemble_score_before.toFixed(3)} → {scenario.ensemble_score_after.toFixed(3)} ({scenario.score_change > 0 ? '+' : ''}{scenario.score_change.toFixed(3)})
+                  </li>)}
+                </ul> : <p className="text-muted">No actionable what-if for the inputs provided.</p>}
+                <p className="text-muted">{fraudModelExplanation.approximation_note}</p>
+              </details>
+            </div> : <p className="text-muted">Model explanation is unavailable for this claim.</p>}
           </DetailCard>
 
           <DetailCard title="Explainability (XAI)">
