@@ -1,16 +1,27 @@
 """Investigator-only explanations for the saved fraud model ensemble."""
 from __future__ import annotations
 
+from hashlib import sha256
 from threading import Lock
 from time import monotonic
+from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
 
 from backend.services.fraud import build_claim_features, load_scorer, risk_level
+from backend.config import settings
 
 
-CAPTION = "Proxy model trained on US data, using about 10 of 29 inputs. Information only; it does not decide the claim."
+HEATMAP_CAPTION = "Regions where covering the photo lowered the model's confidence. It shows what the model relied on, not proof that a finding is correct."
+HEATMAP_GRID_SIZE = 8
+HEATMAP_MAX_PASSES = 65  # one baseline plus one pass per grid cell
+HEATMAP_TIMEOUT_SECONDS = 180.0
+HEATMAP_METHOD_VERSION = f"occlusion-{HEATMAP_GRID_SIZE}x{HEATMAP_GRID_SIZE}-max{HEATMAP_MAX_PASSES}-v1"
+
+
+CAPTION_TEMPLATE = "Proxy model trained on US data, using about {count} of 29 inputs. Information only; it does not decide the claim."
 COUNTERFACTUAL_BUDGET_SECONDS = 0.75
 MAX_COUNTERFACTUALS = 8
 ADDITIVITY_TOLERANCE = 1e-4
@@ -317,7 +328,7 @@ def explain_claim_fraud(claim) -> dict:
         })
     factors.sort(key=lambda item: (-item["model_count"], -item["rank_score"], item["feature"]))
     return {
-        "caption": CAPTION,
+        "caption": CAPTION_TEMPLATE.format(count=len(provided_sources)),
         "ensemble": {
             "score": ensemble_score,
             "description": "Average of the three model percentile ranks; not a probability.",
@@ -336,3 +347,113 @@ def explain_claim_fraud(claim) -> dict:
             "top_factors": factors[:3],
         },
     }
+
+
+def heatmap_cache_path(document_id: int, source_path: Path, weights_path: Path) -> Path:
+    """Build a private, content/config-addressed cache path from server-side inputs."""
+    source_digest = sha256(source_path.read_bytes()).hexdigest()
+    weights_digest = sha256(weights_path.read_bytes()).hexdigest()
+    cache_key = sha256(
+        f"{document_id}:{source_digest}:{weights_digest}:{HEATMAP_METHOD_VERSION}".encode("utf-8")
+    ).hexdigest()
+    root = settings.upload_dir.resolve()
+    cache_root = (root / "model_explanations" / "heatmaps").resolve()
+    if root not in cache_root.parents:
+        raise ValueError("heatmap cache path is outside private storage")
+    cache_root.mkdir(parents=True, exist_ok=True)
+    target = (cache_root / f"{cache_key}.jpg").resolve()
+    if cache_root not in target.parents:
+        raise ValueError("invalid heatmap cache key")
+    return target
+
+
+def generate_damage_heatmap(source_path: Path, document_id: int) -> Path:
+    """Generate/cache an on-demand occlusion sensitivity overlay for one stored photo."""
+    from PIL import Image
+    import cv2
+
+    from backend.vision_service import DAMAGE_WEIGHTS
+    from backend.services.vision import analyse
+
+    source_path = source_path.resolve()
+    upload_root = settings.upload_dir.resolve()
+    if upload_root not in source_path.parents or not source_path.is_file():
+        raise ValueError("source photo is outside private storage")
+    target = heatmap_cache_path(document_id, source_path, DAMAGE_WEIGHTS)
+    if target.is_file() and target.stat().st_size:
+        return target
+
+    with Image.open(source_path) as opened:
+        rgb_image = opened.convert("RGB")
+    rgb = np.asarray(rgb_image, dtype=np.uint8)
+    sensitivity = occlusion_sensitivity_map(
+        rgb, lambda pixels: analyse(Image.fromarray(pixels, mode="RGB")),
+        grid_size=HEATMAP_GRID_SIZE, max_passes=HEATMAP_MAX_PASSES,
+        timeout_seconds=HEATMAP_TIMEOUT_SECONDS,
+    )
+    scaled = cv2.resize(sensitivity, (rgb_image.width, rgb_image.height), interpolation=cv2.INTER_LINEAR)
+    color = cv2.applyColorMap(np.uint8(np.clip(scaled, 0.0, 1.0) * 255), cv2.COLORMAP_JET)
+    color = cv2.cvtColor(color, cv2.COLOR_BGR2RGB)
+    overlay = np.uint8(np.clip(0.5 * rgb.astype(np.float32) + 0.5 * color.astype(np.float32), 0, 255))
+    temp_path = target.with_name(f".{target.stem}-{uuid4().hex}.tmp.jpg")
+    try:
+        Image.fromarray(overlay).save(temp_path, format="JPEG", quality=90)
+        temp_path.replace(target)
+    finally:
+        temp_path.unlink(missing_ok=True)
+    return target
+
+
+class HeatmapUnavailable(ValueError):
+    """Raised when an on-demand confidence-drop heatmap cannot be produced."""
+
+
+def _best_detection_confidence(result) -> float:
+    findings = result.get("findings", []) if isinstance(result, dict) else []
+    values = []
+    for finding in findings:
+        try:
+            value = float(finding.get("confidence"))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if np.isfinite(value):
+            values.append(value)
+    return max(values, default=0.0)
+
+
+def occlusion_sensitivity_map(image: np.ndarray, detector, *, grid_size: int = HEATMAP_GRID_SIZE,
+                              max_passes: int = HEATMAP_MAX_PASSES,
+                              timeout_seconds: float = HEATMAP_TIMEOUT_SECONDS,
+                              clock=monotonic) -> np.ndarray:
+    """Score each grid cell by the drop in best detector confidence when covered."""
+    if image.ndim != 3 or image.shape[2] != 3 or min(image.shape[:2]) <= 0:
+        raise HeatmapUnavailable("Invalid photo for occlusion analysis")
+    required_passes = 1 + grid_size * grid_size
+    if grid_size <= 0 or max_passes < required_passes:
+        raise HeatmapUnavailable("Configured heatmap pass limit is too low")
+    deadline = clock() + max(0.0, timeout_seconds)
+    baseline = _best_detection_confidence(detector(image))
+    if clock() >= deadline:
+        raise HeatmapUnavailable("Heatmap generation timed out")
+    if baseline <= 0:
+        raise HeatmapUnavailable("Detector returned no damage confidence")
+    height, width = image.shape[:2]
+    scores = np.zeros((grid_size, grid_size), dtype=np.float32)
+    for row in range(grid_size):
+        for col in range(grid_size):
+            if clock() >= deadline:
+                raise HeatmapUnavailable("Heatmap generation timed out")
+            y0, y1 = row * height // grid_size, (row + 1) * height // grid_size
+            x0, x1 = col * width // grid_size, (col + 1) * width // grid_size
+            if y1 <= y0 or x1 <= x0:
+                continue
+            covered = image.copy()
+            covered[y0:y1, x0:x1] = 127
+            confidence = _best_detection_confidence(detector(covered))
+            if clock() >= deadline:
+                raise HeatmapUnavailable("Heatmap generation timed out")
+            scores[row, col] = max(0.0, baseline - confidence)
+    maximum = float(scores.max())
+    if maximum <= 1e-8:
+        raise HeatmapUnavailable("Occlusion did not lower detection confidence")
+    return np.clip(scores / maximum, 0.0, 1.0)

@@ -16,14 +16,14 @@ function formatDate(value) {
 
 export default function ClaimFiles({ claimId, documents, token }) {
   const [files, setFiles] = useState(() => documents.map(document => ({
-    ...document, state: 'loading', url: null, error: '',
+    ...document, state: 'loading', url: null, error: '', heatmapState: 'idle', heatmapUrl: null,
   })));
   const [viewer, setViewer] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     const blobUrls = [];
-    const entries = documents.map(document => ({ ...document, state: 'loading', url: null, error: '' }));
+    const entries = documents.map(document => ({ ...document, state: 'loading', url: null, error: '', heatmapState: document.doc_type === 'photo' ? 'loading' : 'idle', heatmapUrl: null }));
     setFiles(entries);
     setViewer(null);
 
@@ -38,6 +38,25 @@ export default function ClaimFiles({ claimId, documents, token }) {
         setFiles(current => current.map(item => item.document_id === document.document_id
           ? { ...item, state: 'ready', url }
           : item));
+        if (document.doc_type === 'photo') {
+          try {
+            const heatmapBlob = await apiBlobRequest(
+              `/api/claims/${claimId}/documents/${document.document_id}/heatmap`, token,
+            );
+            if (cancelled) return;
+            const heatmapUrl = URL.createObjectURL(heatmapBlob);
+            blobUrls.push(heatmapUrl);
+            setFiles(current => current.map(item => item.document_id === document.document_id
+              ? { ...item, heatmapState: 'ready', heatmapUrl }
+              : item));
+          } catch (error) {
+            if (!cancelled) {
+              setFiles(current => current.map(item => item.document_id === document.document_id
+                ? { ...item, heatmapState: 'error', heatmapError: error.message || 'Heatmap unavailable.' }
+                : item));
+            }
+          }
+        }
       } catch (error) {
         if (!cancelled) {
           setFiles(current => current.map(item => item.document_id === document.document_id
@@ -76,10 +95,22 @@ export default function ClaimFiles({ claimId, documents, token }) {
             </div>
             {file.state === 'loading' && <span className="text-muted">Loading file…</span>}
             {file.state === 'error' && <div className="alert alert-error claim-file-error" role="alert">Could not load file: {file.error}</div>}
-            {file.state === 'ready' && isImage && <button type="button" className="file-thumbnail-button" onClick={() => setViewer(file)} aria-label={`Enlarge ${file.original_filename}`}>
-              <img className="file-thumbnail" src={file.url} alt={file.original_filename || 'Uploaded claim image'} />
-              <span>Click to enlarge</span>
-            </button>}
+            {file.state === 'ready' && isImage && <div className="claim-photo-explanations">
+              <div className="claim-photo-explanation">
+                <strong>Source photo</strong>
+                <button type="button" className="file-thumbnail-button" onClick={() => setViewer(file)} aria-label={`Enlarge ${file.original_filename}`}>
+                  <img className="file-thumbnail" src={file.url} alt={file.original_filename || 'Uploaded claim image'} />
+                  <span>Click to enlarge</span>
+                </button>
+              </div>
+              {file.doc_type === 'photo' && <div className="claim-photo-explanation">
+                <strong>Model attention heatmap</strong>
+                {file.heatmapState === 'loading' && <span className="text-muted" role="status" aria-live="polite">Generating heatmap...</span>}
+                {file.heatmapState === 'error' && <span className="text-muted">Heatmap unavailable.</span>}
+                {file.heatmapState === 'ready' && <img className="file-thumbnail" src={file.heatmapUrl} alt={`Model attention heatmap for ${file.original_filename || 'claim photo'}`} />}
+                <small>Regions where covering the photo lowered the model's confidence. It shows what the model relied on, not proof that a finding is correct.</small>
+              </div>}
+            </div>}
             {file.state === 'ready' && isPdf && <a className="btn btn-outline file-open-link" href={file.url} target="_blank" rel="noopener noreferrer">Open PDF</a>}
             {file.state === 'ready' && !isImage && !isPdf && <a className="btn btn-outline file-open-link" href={file.url} download={file.original_filename || 'claim-document'}>Download file</a>}
           </article>;

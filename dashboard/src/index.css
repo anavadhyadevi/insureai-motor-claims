@@ -697,6 +697,10 @@ a { color: inherit; text-decoration: none; }
 .claim-file-error { margin: 0; }
 .file-thumbnail-button { display: grid; justify-items: start; gap: 4px; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 11px; }
 .file-thumbnail { display: block; width: 118px; height: 82px; object-fit: cover; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-alt); }
+.claim-photo-explanations { display: flex; gap: 14px; flex-wrap: wrap; }
+.claim-photo-explanation { display: grid; align-content: start; justify-items: start; gap: 5px; max-width: 230px; }
+.claim-photo-explanation > strong { font-size: 11px; color: var(--text-secondary); }
+.claim-photo-explanation > small { max-width: 230px; color: var(--text-muted); font-size: 10px; line-height: 1.4; }
 .file-open-link { white-space: nowrap; }
 .image-viewer-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: rgba(12, 10, 9, .82); }
 .image-viewer-panel { position: relative; max-width: min(1100px, 96vw); max-height: 94vh; display: grid; justify-items: center; gap: 10px; color: #fff; text-align: center; }

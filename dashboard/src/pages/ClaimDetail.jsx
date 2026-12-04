@@ -151,6 +151,10 @@ export default function ClaimDetail({ token }) {
   const [adjustmentAmount, setAdjustmentAmount] = useState('0.00');
   const [approvedAmount, setApprovedAmount] = useState('');
   const [partAmounts, setPartAmounts] = useState({ metal_amount: '', rubber_plastic_amount: '', glass_amount: '', fibreglass_amount: '0.00', labour_amount: '' });
+  const providedFraudInputCount = fraudModelExplanation?.main_view?.provided_input_count;
+  const sharedFraudCaption = Number.isInteger(providedFraudInputCount)
+    ? `Proxy model trained on US data, using about ${providedFraudInputCount} of 29 inputs. Information only; it does not decide the claim.`
+    : fraudModelExplanation?.caption;
 
   const loadClaim = useCallback(async () => {
     setLoading(true);
@@ -431,7 +435,7 @@ export default function ClaimDetail({ token }) {
           <DetailCard title="Fraud model explanation (investigator only)">
             {fraudModelExplanation ? <div className="xai-section">
               <p>{fraudModelExplanation.main_view.headline}</p>
-              <p className="text-muted">{fraudModelExplanation.caption}</p>
+              <p className="text-muted">{sharedFraudCaption}</p>
               <p className="xai-subtitle">Top factors</p>
               {fraudModelExplanation.main_view.top_factors.length ? <ul className="evidence-list">
                 {fraudModelExplanation.main_view.top_factors.map(factor => <li key={factor.feature}>
@@ -500,7 +504,7 @@ export default function ClaimDetail({ token }) {
               </details>}
               <p><strong>Automated review signal</strong></p>
               <p>{explanation.readable_xai.fraud_signal.text}</p>
-              <p className="text-muted">{explanation.readable_xai.fraud_signal.caption}</p>
+              <p className="text-muted">{sharedFraudCaption || explanation.readable_xai.fraud_signal.caption}</p>
               <p><strong>Start here</strong></p><p>{explanation.readable_xai.start_here}</p>
               <p className="xai-subtitle">What would change this?</p><p>{explanation.readable_xai.what_would_change}</p>
             </div> : <p className="text-muted">Explanation checklist is unavailable.</p>}
