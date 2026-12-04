@@ -508,3 +508,6 @@ pymupdf==2.1
 
 lightgbm==4.7.0
 catboost==1.2.10
+
+shap==0.51.0
+grad-cam==1.5.7

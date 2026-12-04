@@ -26,7 +26,7 @@ from backend.database import (Base, engine, ensure_claim_document_metadata_colum
 from backend.database import ensure_expected_amount_schema
 from backend import models  # noqa: F401
 from backend.models import AuditLog, Claim, Policy, User
-from backend.routers import assistant, auth, claims, documents, evidence, location, notifications, policies, reports, review, user_documents
+from backend.routers import assistant, auth, claims, documents, evidence, location, model_explanations, notifications, policies, reports, review, user_documents
 from backend.schemas import AskInput
 from backend.security import COOKIE_NAME, csrf_token, current_user, require_roles
 from backend.security_log import log_security_event
@@ -90,7 +90,7 @@ async def dashboard_credentialed_cors(request: Request, call_next):
     return response
 for router in (auth.router, policies.router, claims.router, documents.router,
                evidence.router, review.router, location.router, notifications.router,
-               reports.router, assistant.router, user_documents.router):
+               reports.router, assistant.router, user_documents.router, model_explanations.router):
     app.include_router(router)
 
 
