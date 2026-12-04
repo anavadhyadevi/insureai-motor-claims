@@ -11,13 +11,14 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.models import ClaimDocument, DamageFinding, Recommendation, User
-from backend.security import current_user, owned_claim
+from backend.security import current_user, owned_claim, require_roles
 from backend.services.extraction import extract_fields
 from backend.services.storage import ALLOWED_TYPES, resolve_private_path, save_upload
 from backend.services.vision import analyse
 from backend.services.privacy import claimant_findings
 from backend.services.audit import record
 from backend.services.fraud import find_photo_duplicate_matches
+from backend.services.model_xai import generate_damage_heatmap, HEATMAP_CAPTION
 
 router = APIRouter(prefix="/api/claims", tags=["documents"])
 
@@ -99,3 +100,38 @@ def get_file(claim_id: int, document_id: int, user: User = Depends(current_user)
     return FileResponse(resolve_private_path(doc.file_path), media_type=content_type,
                         filename=doc.original_filename or f"document-{doc.document_id}",
                         headers={"X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/{claim_id}/documents/{document_id}/heatmap")
+def get_damage_heatmap(
+    claim_id: int,
+    document_id: int,
+    _user: User = Depends(require_roles("investigator", "admin")),
+    db: Session = Depends(get_db),
+):
+    """Serve an on-demand heatmap only to investigator/admin dashboard users."""
+    owned_claim(claim_id, _user, db)
+    doc = db.scalar(select(ClaimDocument).where(
+        ClaimDocument.document_id == document_id,
+        ClaimDocument.claim_id == claim_id,
+        ClaimDocument.doc_type == "photo",
+    ))
+    if doc is None:
+        raise HTTPException(404, "Photo not found")
+    source_path = resolve_private_path(doc.file_path)
+    try:
+        heatmap_path = generate_damage_heatmap(source_path, doc.document_id)
+    except Exception:
+        # Avoid returning exception detail that could include private paths or data.
+        raise HTTPException(503, "Damage heatmap is unavailable.") from None
+    return FileResponse(
+        heatmap_path,
+        media_type="image/jpeg",
+        filename=f"photo-{doc.document_id}-heatmap.jpg",
+        content_disposition_type="inline",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "X-Heatmap-Caption": HEATMAP_CAPTION,
+        },
+    )
