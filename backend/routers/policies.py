@@ -24,6 +24,7 @@ POLICY_PDF_FILES = {
 }
 
 
+# Public by design: this serves policy PDFs from the fixed allowlist above only.
 @router.get("/source/{filename}", include_in_schema=False)
 def get_policy_source(filename: str):
     """Serve only reviewed policy PDFs from the public RAG corpus."""

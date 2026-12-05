@@ -103,7 +103,7 @@ def health():
 
 
 @app.post("/api/vision/analyse")
-async def compatibility_vision(file: UploadFile = File(...)):
+async def compatibility_vision(file: UploadFile = File(...), _user: User = Depends(current_user)):
     """Legacy mobile response adapter over the unchanged calibrated result."""
     try:
         image = Image.open(io.BytesIO(await file.read())).convert("RGB")

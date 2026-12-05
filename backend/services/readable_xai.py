@@ -1,16 +1,17 @@
 """Deterministic, stored-value-based explanation helpers."""
 import re
 
-from backend.services.fraud import risk_level
+from backend.services.fraud import build_claim_features, risk_level
 from backend.services.privacy import DOCUMENT_LABELS, claimant_counterfactual
 from backend.services.claim_xai import find_claim_counterfactual
 
 
 BLOCKED_REASON_TERMS = re.compile(r"\b(?:fraud\w*|risk\w*|duplicate\w*|suspicious\w*)\b", re.IGNORECASE)
-FRAUD_SIGNAL_CAPTION = (
-    "Proxy model trained on US data, using about 10 of 29 inputs. "
-    "Information only; it does not decide the claim."
-)
+def fraud_signal_caption(claim):
+    """Use the same populated source-feature count as the fraud explanation."""
+    provided_count = int(build_claim_features(claim).notna().sum(axis=1).iloc[0])
+    return (f"Proxy model trained on US data, using about {provided_count} of 29 inputs. "
+            "Information only; it does not decide the claim.")
 
 AUDIT_TIMELINE_TEMPLATES = {
     "claim_submitted": lambda details: f"Claim #{details.get('claim_id', 'recorded')} was filed.",
@@ -127,7 +128,7 @@ def build_investigator_checklist(claim, documents, findings, fraud, coverage, re
     fraud_signal = {
         "text": f"The stored review signal is {band}." if band in {"Low", "Medium", "High"} else "No automated review signal is available for this claim.",
         "level": band if band in {"Low", "Medium", "High"} else None,
-        "caption": FRAUD_SIGNAL_CAPTION,
+        "caption": fraud_signal_caption(claim),
     }
 
     if missing:

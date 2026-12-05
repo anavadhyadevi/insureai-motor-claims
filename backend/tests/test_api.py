@@ -99,7 +99,12 @@ def test_compatibility_response_formats(client, db_session, monkeypatch):
         "note": "advisory",
     })
     img = BytesIO(); Image.new("RGB", (16, 16)).save(img, format="JPEG")
-    response = client.post("/api/vision/analyse", files={"file": ("damage.jpg", img.getvalue(), "image/jpeg")})
+    assert client.post("/api/vision/analyse", files={
+        "file": ("damage.jpg", img.getvalue(), "image/jpeg"),
+    }).status_code == 401
+    vision_token = register(client, "visioncompat@example.com")
+    response = client.post("/api/vision/analyse", headers=headers(vision_token),
+                           files={"file": ("damage.jpg", img.getvalue(), "image/jpeg")})
     assert response.status_code == 200
     assert response.json()["damages"][0]["label"] == "dent on Door"
     assert response.json()["findings"][0]["damage_status"] == "confirmed"
@@ -117,6 +122,22 @@ def test_compatibility_response_formats(client, db_session, monkeypatch):
     assert fraud_response.status_code == 200
     fraud = fraud_response.json()
     assert fraud["score"] is None and fraud["available"] is False
+
+
+def test_claim_create_and_submit_are_claimant_only(client, db_session):
+    token = register(client, "claim-role@example.com")
+    p = policy(client, token, "ROLE")
+    c = claim(client, token, p["policy_id"])
+    user = db_session.scalar(select(User).where(User.email == "claim-role@example.com"))
+    user.role = "investigator"
+    db_session.commit()
+    staff_token = client.post("/api/auth/login", json={
+        "email": "claim-role@example.com", "password": "safe-password-123",
+    }).json()["access_token"]
+    claim_payload = {"policy_id": p["policy_id"], "incident_date": date.today().isoformat(),
+                     "incident_description": "Another incident", "claimed_amount": 12000}
+    assert client.post("/api/claims", headers=headers(staff_token), json=claim_payload).status_code == 403
+    assert client.post(f"/api/claims/{c['claim_id']}/submit", headers=headers(staff_token)).status_code == 403
 
 
 def test_photo_upload_persists_authoritative_findings(client, db_session, monkeypatch):
@@ -202,6 +223,8 @@ def test_investigator_role_and_override_reason(client, db_session):
     token = register(client)
     p = policy(client, token)
     c = claim(client, token, p["policy_id"])
+    submitted = client.post(f"/api/claims/{c['claim_id']}/submit", headers=headers(token))
+    assert submitted.status_code == 200 and submitted.json()["route"] == "request_documents"
     claimant_queue = client.get("/api/review/queue", headers=headers(token))
     assert claimant_queue.status_code == 403
     investigator = db_session.scalar(select(User).where(User.email == "person@example.com"))
@@ -210,8 +233,6 @@ def test_investigator_role_and_override_reason(client, db_session):
     login = client.post("/api/auth/login", json={"email": "person@example.com", "password": "safe-password-123"}).json()
     investigator_token = login["access_token"]
     assert client.get("/api/review/queue", headers=headers(investigator_token)).status_code == 200
-    submitted = client.post(f"/api/claims/{c['claim_id']}/submit", headers=headers(investigator_token))
-    assert submitted.status_code == 200 and submitted.json()["route"] == "request_documents"
     recommendation = client.get(f"/api/review/{c['claim_id']}/decision", headers=headers(investigator_token))
     assert recommendation.status_code == 200
     assert recommendation.json()["document_contents_verified"] is False
@@ -237,20 +258,18 @@ def test_approved_and_rejected_decisions_are_final_and_refusals_are_audited(clie
     token = register(client, "final-decisions@example.com")
     p = policy(client, token, "FINAL")
     user = db_session.scalar(select(User).where(User.email == "final-decisions@example.com"))
-    user.role = "investigator"
-    db_session.commit()
-    token = client.post("/api/auth/login", json={
-        "email": "final-decisions@example.com", "password": "safe-password-123",
-    }).json()["access_token"]
-
     for final_status, initial_decision, refused_decision in (
         ("Approved", "approve", "reject"),
         ("Rejected", "reject", "approve"),
     ):
+        user.role = "claimant"
+        db_session.commit()
         c = claim(client, token, p["policy_id"])
         claim_id = c["claim_id"]
         amount_document = add_amount_source(db_session, claim_id)
         assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).status_code == 200
+        user.role = "investigator"
+        db_session.commit()
         initial_payload = {"decision": initial_decision, "reason": "Initial investigator decision."}
         if initial_decision == "approve":
             initial_payload.update({"approved_amount": "12000.00", "source_document_id": amount_document.document_id,

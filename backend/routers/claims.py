@@ -27,6 +27,8 @@ def submission_response(claim_id: int, recommendation: Recommendation, user: Use
 
 @router.post("", response_model=ClaimOut, status_code=201)
 def create_claim(payload: ClaimCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role != "claimant":
+        raise HTTPException(403, "Only claimants can create claims")
     policy = db.get(Policy, payload.policy_id)
     if not policy or (user.role == "claimant" and policy.user_id != user.user_id):
         raise HTTPException(404, "Policy not found")
@@ -131,6 +133,8 @@ def get_claim(claim_id: int, user: User = Depends(current_user), db: Session = D
 
 @router.post("/{claim_id}/submit")
 def submit_claim(claim_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role != "claimant":
+        raise HTTPException(403, "Only claimants can submit claims")
     claim = owned_claim(claim_id, user, db)
     existing = db.scalar(select(Recommendation).where(Recommendation.claim_id == claim_id)
                          .order_by(Recommendation.created_at.desc()))

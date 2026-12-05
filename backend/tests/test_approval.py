@@ -29,6 +29,7 @@ def _case(client, db_session, suffix="APPROVAL"):
     db_session.add(source)
     db_session.commit()
     db_session.refresh(source)
+    assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).status_code == 200
 
     user = db_session.scalar(select(User).where(User.email == f"{suffix.lower()}@example.com"))
     user.role = "investigator"
@@ -36,7 +37,6 @@ def _case(client, db_session, suffix="APPROVAL"):
     investigator_token = client.post("/api/auth/login", json={
         "email": user.email, "password": "safe-password-123",
     }).json()["access_token"]
-    assert client.post(f"/api/claims/{claim_id}/submit", headers=headers(investigator_token)).status_code == 200
     return investigator_token, claim_id, source.document_id
 
 

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from backend.models import Claim, CoverageResult, FraudResult, Policy, Recommendation, User
 from backend.services.privacy import claimant_safe_reason, claimant_timeline
+from backend.services.fraud import build_claim_features
 from backend.services.readable_xai import (
     AUDIT_TIMELINE_TEMPLATES, build_investigator_checklist, format_audit_event,
 )
@@ -62,6 +63,11 @@ def test_counterfactual_checklist_does_not_change_any_database_row(db_session):
     }
 
     checklist = build_investigator_checklist(claim, [], [], fraud, coverage, recommendation)
+    provided_input_count = int(build_claim_features(claim).notna().sum(axis=1).iloc[0])
+    assert checklist["fraud_signal"]["caption"] == (
+        f"Proxy model trained on US data, using about {provided_input_count} of 29 inputs. "
+        "Information only; it does not decide the claim."
+    )
     db_session.expire_all()
     assert checklist["what_would_change"]
     assert (claim.status, claim.incident_description, claim.claimed_amount) == before["claim"]

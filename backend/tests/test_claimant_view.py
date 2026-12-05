@@ -112,9 +112,8 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     assert "fraud_score" not in str(investigator_explanation)
     assert investigator_explanation["coverage"][0]["coverage_status"] == "uncertain"
     assert "not connected" in investigator_explanation["coverage"][0]["explanation"]
-    investigator_submit = client.post(f"/api/claims/{claim_id}/submit", headers=headers(token)).json()
-    assert investigator_submit["route"] == "request_documents"
-    assert "Required documents are missing" in investigator_submit["reasoning"]
+    investigator_submit = client.post(f"/api/claims/{claim_id}/submit", headers=headers(token))
+    assert investigator_submit.status_code == 403
 
 
 def test_rejection_reason_is_required_and_visible_only_to_claim_owner(client, db_session):

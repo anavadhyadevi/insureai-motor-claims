@@ -10,7 +10,7 @@
 - Do not change decision routing, auth or ownership checks, `ml/`, approval amounts, expected amounts, or the data used to calculate them. Explanations are presentation only.
 - Claimant responses and copy must never contain fraud, risk, duplicate, or suspicious wording. Claimants must not receive raw audit JSON or internal signals. Unsafe investigator reasons are rejected and claimant serialization independently suppresses them.
 - Investigator decision reasons are shown to claimants: the dashboard says so below the input and rejects internal signal wording.
-- The investigator signal caption states: “Proxy model trained on US data, using about 10 of 29 inputs. Information only; it does not decide the claim.”
+- The investigator signal caption uses the provided-input count from the fraud explanation response, with 29 as the total input count.
 
 ## Current behavior
 

@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     session_idle_minutes: int = Field(default=30, ge=1)
     cors_origins: str = "http://localhost:8081,http://localhost:19006,http://localhost:3000"
-    dashboard_origin: str = "http://localhost:5173"
+    dashboard_origin: str = "http://localhost:3000"
     session_cookie_secure: bool = False
     session_cookie_samesite: str = "lax"
     upload_dir: Path = ROOT / "backend" / "private_uploads"

@@ -11,7 +11,7 @@ from backend.security_log import log_security_event
 from backend.services.audit import record
 from backend.services.fraud import risk_level
 from backend.services.approval import calculate_approval, extracted_amount, money, money_text
-from backend.services.expected_amount import amount_snapshot, comparison_sentence, resolve_schedule_rates
+from backend.services.expected_amount import amount_snapshot, comparison_sentence, resolve_schedule_rates, vehicle_age_years
 from backend.services.readable_xai import contains_blocked_reason_terms
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -202,7 +202,8 @@ def save_expected_amount(claim_id: int, payload: ExpectedAmountInput,
         raise HTTPException(422, "Select this claim's invoice or repair estimate as the source document.")
     rates = {}
     schedule = claim.policy.depreciation_schedule_key
-    age = claim.incident_date.year - claim.policy.vehicle_registration_year if claim.policy.vehicle_registration_year else -1
+    age = (vehicle_age_years(claim.policy.vehicle_registration_year, claim.incident_date)
+           if claim.policy.vehicle_registration_year is not None else Decimal("-1"))
     try:
         schedule, rates, used_default_schedule = resolve_schedule_rates(db, schedule, age)
     except ValueError as error:

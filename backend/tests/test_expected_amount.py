@@ -122,8 +122,57 @@ def test_tariff_metal_age_bands_include_lower_and_exclude_upper_boundary():
                                      effective_date=date(2026, 1, 1))
                     for lower, upper, rate in bands])
         db.commit()
-        for age, expected_rate in (("0.499", "0.0000"), ("0.5", "0.0500"),
-                                   ("1", "0.1000"), ("10", "0.5000")):
+        boundary_cases = (
+            ("0.499", "0.0000"), ("0.5", "0.0500"),
+            ("0.999", "0.0500"), ("1", "0.1000"),
+            ("1.999", "0.1000"), ("2", "0.1500"),
+            ("2.999", "0.1500"), ("3", "0.2500"),
+            ("3.999", "0.2500"), ("4", "0.3500"),
+            ("4.999", "0.3500"), ("5", "0.4000"),
+            ("9.999", "0.4000"), ("10", "0.5000"),
+        )
+        for age, expected_rate in boundary_cases:
             _, rates, _ = resolve_schedule_rates(db, "irda-motor-tariff", Decimal(age))
             assert rates["metal"]["rate"] == Decimal(expected_rate)
     engine.dispose()
+
+
+def test_expected_amount_route_uses_fractional_displayed_vehicle_age(db_session, monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.models import Claim, ClaimDocument, Policy, User
+    from backend.routers import review
+    from backend.schemas import ExpectedAmountInput
+
+    user = User(name="Age boundary", email="age-boundary@example.test", password_hash="x")
+    db_session.add(user)
+    db_session.flush()
+    policy = Policy(user_id=user.user_id, insurer="Test", policy_number="AGE-BOUNDARY",
+                    vehicle_number="KA01AA0001", sum_insured=100000, deductible=0,
+                    vehicle_registration_year=2024, zero_depreciation=False,
+                    voluntary_deductible=False, voluntary_deductible_amount=0,
+                    depreciation_schedule_key="irda-motor-tariff",
+                    valid_from=date(2024, 1, 1), valid_to=date(2025, 1, 1))
+    db_session.add(policy)
+    db_session.flush()
+    claim = Claim(policy_id=policy.policy_id, incident_date=date(2024, 7, 2),
+                  incident_description="Boundary test", claimed_amount=1000, status="Under review")
+    db_session.add(claim)
+    db_session.flush()
+    document = ClaimDocument(claim_id=claim.claim_id, doc_type="repair_estimate", file_path="estimate.pdf")
+    db_session.add(document)
+    db_session.commit()
+    observed = {}
+
+    def resolve(_db, schedule_key, age):
+        observed["age"] = age
+        rates = {category: {"rate": Decimal("0.00"), "source_note": "test", "verified": False}
+                 for category in ("metal", "rubber_plastic", "glass")}
+        return schedule_key, rates, False
+
+    monkeypatch.setattr(review, "resolve_schedule_rates", resolve)
+    payload = ExpectedAmountInput(source_document_id=document.document_id, metal_amount=100,
+                                  rubber_plastic_amount=0, glass_amount=0, labour_amount=0)
+    result = review.save_expected_amount(claim.claim_id, payload, SimpleNamespace(), db_session)
+    assert observed["age"] == Decimal("0.5")
+    assert result["expected_breakdown"]["vehicle_age_at_incident"] == "0.500"
