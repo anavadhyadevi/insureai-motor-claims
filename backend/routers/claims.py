@@ -19,7 +19,8 @@ def submission_response(claim_id: int, recommendation: Recommendation, user: Use
                     "Document extraction is not connected.", "Policy wording retrieval is not connected."]
     if user.role == "claimant":
         safe = claimant_recommendation(recommendation.route, recommendation.evidence)
-        return {"claim_id": claim_id, **safe, "module_notes": []}
+        return {"claim_id": claim_id, **safe, "route": recommendation.route,
+                "reasoning": safe["reasoning"], "module_notes": []}
     return {"claim_id": claim_id, "route": recommendation.route,
             "reasoning": recommendation.reasoning, "evidence": recommendation.evidence,
             "confidence": recommendation.confidence, "module_notes": module_notes}

@@ -35,9 +35,10 @@ def test_claimant_responses_are_plain_and_repeat_submit_is_idempotent(client, db
     assert second.json() == first.json()
     assert db_session.scalar(select(func.count(Recommendation.recommendation_id))) == rec_count == 1
     assert db_session.scalar(select(func.count(AuditLog.log_id))) == audit_count
-    assert first.json()["route"].startswith("We need more documents from you.")
+    assert first.json()["route"] == "request_documents"
+    assert first.json()["reasoning"].startswith("We need more documents from you.")
     assert "confidence" not in first.json()
-    assert "request_documents" not in str(first.json())
+    assert "Required documents are missing" not in str(first.json())
     assert "not connected" not in str(first.json()).casefold()
     assert "stub" not in str(first.json()).casefold()
 
